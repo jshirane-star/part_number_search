@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金具の品番検索</title>
+<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2022);--ink:light-dark(#111,#eceef0);
+--mute:light-dark(#5b6068,#9aa0a8);--line:light-dark(#cfd2d6,#33363b);--acc:#ff4f00;--accink:#fff;
+--chip:light-dark(#f6f7f8,#26292d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{background:#111;color:#eceef0;padding:14px max(16px,calc((100vw - 1240px)/2))}
+header .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.01em}
+.src{font-size:13px;color:#aeb3ba}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid #444;background:#222;color:#eee;cursor:pointer}
+.tools button:hover{border-color:var(--acc)}
+.q{margin-top:12px;display:flex;gap:8px}
+.q input{flex:1;min-height:56px;font-size:22px;padding:0 16px;border-radius:10px;border:2px solid #444;background:#fff;color:#111;font-family:Geist,"Noto Sans JP",sans-serif;letter-spacing:.02em}
+.q input:focus{border-color:var(--acc);outline:none}
+.q button{min-width:56px;border-radius:10px;border:0;background:#333;color:#fff;font-size:20px;cursor:pointer}
+.recent{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:#aeb3ba;align-items:center}
+.recent button{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid #444;background:transparent;color:#ddd;cursor:pointer}
+main{max-width:1240px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+aside{background:var(--card);border-radius:12px;padding:6px 16px 16px;border:1px solid var(--line)}
+@media(min-width:861px){aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
+.grp{padding:12px 0;border-bottom:1px solid var(--line)}
+.grp:last-child{border-bottom:0}
+.grp h3{margin:0 0 8px;font-size:15px;font-weight:700;display:flex;justify-content:space-between}
+.grp h3 small{font-weight:400;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--chip);cursor:pointer;font-size:16px;display:inline-flex;gap:6px;align-items:center}
+.chips button i{font-style:normal;font-size:13px;color:var(--mute)}
+.chips button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.chips button[aria-pressed=true] i{color:#ffe2d4}
+.chips button:disabled{opacity:.35;cursor:default}
+.dim{display:grid;grid-template-columns:4.2em minmax(0,1fr) 1.2em minmax(0,1fr);gap:6px;align-items:center;margin:6px 0}
+.dim b{font-weight:500}
+.dim input{min-height:44px;font-size:18px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--chip);width:100%}
+.dim span{text-align:center;color:var(--mute)}
+.hint{font-size:13px;color:var(--mute);margin:-2px 0 6px 4.6em}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute);font-size:15px}
+.reset{width:100%;min-height:48px;margin-top:8px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer}
+.count{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
+.count strong{font-size:clamp(40px,7vw,60px);line-height:1;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.count span{color:var(--mute)}
+.list{display:grid;gap:8px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;cursor:pointer;text-align:left;width:100%}
+.item:hover{border-color:var(--acc)}
+.item .hn{font-size:22px;font-weight:700;letter-spacing:.01em;font-family:Geist,sans-serif}
+.item .meta{color:var(--mute);font-size:15px;grid-column:1}
+.item .fig{grid-row:1/3;grid-column:2;display:flex;gap:14px;align-self:center;text-align:right}
+.item .fig div{font-size:13px;color:var(--mute);line-height:1.2}
+.item .fig b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:520px){.item{grid-template-columns:minmax(0,1fr)}.item .fig{grid-row:auto;grid-column:1;text-align:left}}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;background:var(--chip);border:1px solid var(--line);margin-left:6px;vertical-align:3px;color:var(--mute);font-weight:500}
+.more,.empty{padding:16px;border-radius:10px;background:var(--card);border:1px dashed var(--line);color:var(--mute)}
+.empty{font-size:18px;color:var(--ink)}
+dialog{border:0;border-radius:14px;padding:0;width:min(640px,94vw);max-height:90vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#000a}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;background:#111;color:#fff;position:sticky;top:0}
+.dh h2{margin:0;font-size:28px;line-height:1.05}
+.dh button{min-width:48px;min-height:48px;border-radius:8px;border:1px solid #444;background:#222;color:#fff;font-size:20px;cursor:pointer}
+.db{padding:6px 18px 18px}
+.db h4{margin:16px 0 6px;font-size:14px;color:var(--mute);font-weight:500}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px}
+@media(max-width:520px){.kv{grid-template-columns:minmax(0,1fr)}}
+.kv div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.kv div span{color:var(--mute)}
+.kv div b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+.jump{display:none}
+@media(max-width:860px){.jump{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:5;min-height:56px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-size:18px;font-weight:700;align-items:center;justify-content:center;gap:8px;box-shadow:0 6px 20px #0005;cursor:pointer}body{padding-bottom:84px}}
+.msg{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:12px 18px;border-radius:10px;border-left:4px solid var(--acc);max-width:92vw;display:none;z-index:9}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <div><h1>金具の品番検索</h1><div class="src" id="src">データ: 読み込み中…</div></div>
+    <div class="tools">
+      <button id="imp" type="button">品番表を読み込む (.xlsx)</button>
+      <button id="sample" type="button" hidden>サンプルに戻す</button>
+      <input id="file" type="file" accept=".xlsx,.xls,.csv" multiple hidden>
+    </div>
+  </div>
+  <form class="q" id="qf" role="search">
+    <input id="q" type="search" autocomplete="off" placeholder="品番で探す 例: GKC 1005 9 / 1005 / 1004 -0204" aria-label="品番で探す">
+    <button type="button" id="qc" aria-label="入力を消す">×</button>
+  </form>
+  <div class="recent" id="recent"></div>
+</header>
+
+<main>
+  <aside id="filters" aria-label="絞り込み条件"></aside>
+  <section aria-live="polite" id="res">
+    <div class="count"><strong id="n">0</strong><span id="nsub">件</span></div>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+
+<dialog id="dlg"><div class="dh"><h2 id="dt"></h2><button type="button" id="dx" aria-label="閉じる">×</button></div><div class="db" id="dbody"></div></dialog>
+<button type="button" class="jump" id="jump">0件 — 結果を見る ↓</button>
+<div class="msg" id="msg"></div>
+
+<script>
+{
+// ---------- サンプルデータ(品番表を読み込むまでの仮のデータ) ----------
+const SAMPLE_SHAPES = [
+  ['1001','ネジ','ストレート',null,'ユニファイ','おねじ','オス(37°フレア)','ユニファイおねじ 37°フレア'],
+  ['1002','ネジ','ストレート',null,'管用平行(G)','おねじ','オス(30°)','管用平行おねじ オスシート'],
+  ['1004','ネジ','ストレート',null,'ユニファイ','めねじ','メス(37°フレア)','ユニファイめねじ 37°フレア'],
+  ['1005','ネジ','ストレート',null,'管用平行(G)','めねじ','メス(30°)','管用平行めねじ メスシート'],
+  ['1005R','ネジ','ストレート',null,'管用平行(G)','めねじ','メス(30°)','管用平行めねじ φ32用'],
+  ['1045','ネジ','エルボ',45,'管用平行(G)','めねじ','メス(30°)','管用平行めねじ 45°エルボ'],
+  ['1090','ネジ','エルボ',90,'管用平行(G)','めねじ','メス(30°)','管用平行めねじ 90°エルボ'],
+  ['M6028','ネジ','ストレート',null,'メートル(M)','めねじ','メス(24°)','メートルめねじ 24°コーン'],
+  ['MEL45','ネジ','エルボ',45,'メートル(M)','めねじ','メス(24°)','メートルめねじ 45°エルボ'],
+  ['0490M','ネジ','エルボ',90,'メートル(M)','おねじ','Oリングシール','メートルおねじ 90°エルボ'],
+  ['R101','ネジ','ストレート',null,'管用テーパー(R)','おねじ',null,'管用テーパーおねじ'],
+  ['FL61','フランジ','ストレート',null,null,null,'Oリングシール','フランジ 3000psi'],
+  ['FL6190','フランジ','エルボ',90,null,null,'Oリングシール','フランジ 3000psi 90°エルボ'],
+  ['EJ01','アイジョイント','ストレート',null,null,null,null,'アイジョイント'],
+  ['P90','パイプ','エルボ',90,null,null,null,'パイプ 90°曲げ'],
+];
+const SIZES = {6:[17,'-04'],9:[19,'-06'],12:[22,'-08'],15:[27,'-10'],19:[32,'-12'],25:[41,'-16'],32:[50,'-20'],38:[60,'-24'],50:[75,'-32']};
+const THREAD = {
+  'ユニファイ':{6:'9/16-18UNF',9:'3/4-16UNF',12:'7/8-14UNF',15:'1-1/16-12UN',19:'1-3/16-12UN',25:'1-7/16-12UN',32:'1-11/16-12UN',38:'2-12UN',50:'2-1/2-12UN'},
+  '管用平行(G)':{6:'G1/4',9:'G3/8',12:'G1/2',15:'G5/8',19:'G3/4',25:'G1',32:'G1-1/4',38:'G1-1/2',50:'G2'},
+  'メートル(M)':{6:'M14×1.5',9:'M18×1.5',12:'M22×1.5',15:'M26×1.5',19:'M30×2',25:'M36×2',32:'M45×2',38:'M52×2',50:'M64×2'},
+  '管用テーパー(R)':{6:'R1/4',9:'R3/8',12:'R1/2',15:'R5/8',19:'R3/4',25:'R1',32:'R1-1/4',38:'R1-1/2',50:'R2'}
+};
+function makeSample(){
+  const shapes = SAMPLE_SHAPES.map(([code,type,dir,angle,std,om,seat,feat])=>({code,type,dir,angle,std,om,seat,feat}));
+  const plan = [
+    ['GKC','1001',[6,9,12,15,19,25]],['KKC','1001',[9,12,19,32]],['GKC','1002',[6,9,12,15,19]],
+    ['GKC','1004',[6,9,12,15,19,25,32]],['GFC','1004',[6,9,12]],['GKC','1005',[6,9,12,15,19,25,38,50]],
+    ['KKC','1005',[9,12,19,25]],['GNC','1005',[12,19]],['GKC','1005R',[32]],['GKC','1045',[9,12,19,25]],
+    ['GKC','1090',[6,9,12,15,19,25]],['GJC','1090',[9,12]],['GKC','M6028',[6,9,12,15]],['GFC','M6028',[6,9]],
+    ['GKC','MEL45',[9,12]],['GKC','0490M',[6,9]],['AKC','R101',[6,9,12]],['GKC','FL61',[19,25,32,38]],
+    ['KKC','FL6190',[25,32]],['GKC','EJ01',[9,12,19]],['NFC','P90',[12,19]]
+  ];
+  const parts=[]; let id=1;
+  const add=(pre,code,size,hose,over={})=>{
+    const sh=shapes.find(s=>s.code===code), n=hose, [hex,kuchi]=SIZES[n]||SIZES[9];
+    const elbow=sh.dir==='エルボ', fl=sh.type==='フランジ';
+    const p={id:id++,hinban:pre+code+' '+size,prefix:pre,shape:code,size:String(size),hose:n,
+      kuchi: sh.type==='ネジ'?kuchi:null, neji: sh.std?THREAD[sh.std][n]:null,
+      d:{HEX: sh.type==='ネジ'?hex+(pre==='KKC'?3:0):null, HEX_Y:null, 'φY':fl?n+4:null, A: elbow?Math.round(n*1.4+28):null,
+         B: elbow?Math.round(n*1.1+22):null, C: fl?Math.round(n*0.9+14):null, HEX_D:null, 'φD': fl?+(n*1.3+5).toFixed(1):null,
+         H:null,'球C':null, L: Math.round(48+n*1.9+(elbow?24:0)+(pre==='KKC'?6:0)+(fl?10:0))},
+      feat:null, del:0};
+    Object.assign(p,over); if(over.d) p.d=Object.assign({},p.d,over.d);
+    parts.push(p);
+  };
+  for(const [pre,code,sizes] of plan) for(const s of sizes) add(pre,code,s,s);
+  add('GKC','1005','9AAA',9,{feat:'ナット幅が標準より広い (HEX22)',d:{HEX:22}});
+  add('GKC','1004','6J',6,{feat:'短尺タイプ',d:{L:52}});
+  add('GKC','1004','-0204',6,{feat:'口金 -02、ホース 6',kuchi:'-02',neji:'7/16-20UNF',d:{HEX:14}});
+  add('GKC','1005','-0406',9,{feat:'口金 -04、ホース 9',kuchi:'-04',neji:'G1/4',d:{HEX:19}});
+  add('GKC','1001','12J',12,{feat:'シート面間距離:5.5mm'});
+  add('KKC','1001','38',38,{del:1});
+  parts.find(p=>p.hinban==='GKC1090 25').feat='ヘッドHEX36付';
+  return {shapes,parts,source:'サンプルデータ ('+parts.filter(p=>!p.del).length+'品番)。本番の品番表は「品番表を読み込む」から'};
+}
+
+// ---------- 文字のそろえ方 ----------
+const nz = s => String(s??'').normalize('NFKC').toUpperCase();
+const key = s => nz(s).replace(/\s+/g,'');
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { if(v===null||v===undefined||v==='') return null; const x=parseFloat(String(v).normalize('NFKC').replace(/,/g,'')); return isFinite(x)?x:null; };
+const fmt = v => v===null||v===undefined||v===''?'—':String(+(+v).toFixed(2));
+const DIMS = ['HEX','HEX_Y','φY','A','B','C','HEX_D','φD','H','球C','L'];
+const sizeClass = s => /^-/.test(s)?'異型':/^\d+(\.\d+)?$/.test(s)?'標準':'派生';
+const sexOf = sh => sh&&sh.om==='おねじ'?'オス':sh&&sh.om==='めねじ'?'メス':null;
+
+// ---------- データの保存 ----------
+const LS='pns.data.v1', LR='pns.recent.v1';
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let DB = store.get(LS) || makeSample();
+let SH = {};
+let PREFIXES = [];
+function index(){
+  SH = Object.fromEntries(DB.shapes.map(s=>[s.code,s]));
+  for(const p of DB.parts){ p.k=key(p.hinban); p.sk=key(p.shape); p.sc=sizeClass(key(p.size)); p.s=SH[p.shape]||{}; }
+  PREFIXES = [...new Set(DB.parts.map(p=>key(p.prefix)).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  document.getElementById('src').textContent='データ: '+DB.source;
+  document.getElementById('sample').hidden = !store.get(LS);
+}
+
+// ---------- 絞り込みの条件 ----------
+const F = {hose:null,type:null,om:null,std:null,dir:null,angle:null,prefix:null,sc:null};
+const R = {}; // 寸法の範囲 {HEX:[min,max]}
+let Q = '';
+const FACETS = [
+  {k:'hose',t:'ホース内径',u:'mm',v:p=>p.hose,sort:(a,b)=>a-b,f:v=>fmt(v)},
+  {k:'type',t:'タイプ',v:p=>p.s.type,order:['ネジ','フランジ','アイジョイント','パイプ']},
+  {k:'om',t:'おねじ / めねじ',v:p=>p.s.om,order:['おねじ','めねじ'],show:()=>F.type==='ネジ',f:v=>v+(v==='おねじ'?' (オス)':' (メス)')},
+  {k:'std',t:'ネジ規格',v:p=>p.s.std,order:['ユニファイ','管用平行(G)','メートル(M)','管用テーパー(R)'],show:()=>F.type==='ネジ'},
+  {k:'dir',t:'方向',v:p=>p.s.dir,order:['ストレート','エルボ']},
+  {k:'angle',t:'角度',v:p=>num(p.s.angle),sort:(a,b)=>a-b,show:()=>F.dir==='エルボ',f:v=>fmt(v)+'°'},
+  {k:'prefix',t:'接頭辞',v:p=>p.prefix},
+  {k:'sc',t:'サイズ区分',v:p=>p.sc,order:['標準','派生','異型']},
+];
+
+// 品番の入力を読む(仕様書4.12): 接頭辞 → 形状 → サイズ。「-」で始まる語は異型サイズ
+function parseQ(q){
+  let t = nz(q).split(/\s+/).filter(Boolean);
+  if(!t.length) return null;
+  const o={raw:key(q)}; let i=0;
+  const pre = PREFIXES.find(p=>t[0].startsWith(p));
+  if(pre){ o.prefix=pre; if(t[0].length>pre.length) t[0]=t[0].slice(pre.length); else i=1; }
+  const rest=t.slice(i);
+  const neg=rest.findIndex(w=>w.startsWith('-'));
+  if(neg>=0){ o.size=rest[neg]; rest.splice(neg,1); }
+  if(rest[0]) o.shape=rest[0];
+  if(rest[1] && !o.size) o.size=rest[1];
+  return o;
+}
+function sizeOk(size,t){
+  const s=key(size);
+  if(s===t) return true;
+  if(/^\d+$/.test(t)) return new RegExp('^'+t+'[A-Z]').test(s);   // 9 → 9AAA, 9J
+  return s.startsWith(t);
+}
+// 0=形状が一致 1=頭が一致 2=途中に含む 3=品番の文字に含む / -1=当てはまらない
+function rankQ(p,pq){
+  if(!pq) return 0;
+  if(pq.prefix && key(p.prefix)!==pq.prefix) return -1;
+  if(pq.size && !sizeOk(p.size,pq.size)) return -1;
+  if(pq.shape){
+    if(p.sk===pq.shape) return 0;
+    if(p.sk.startsWith(pq.shape)) return 1;
+    if(p.sk.includes(pq.shape)) return 2;
+    return p.k.includes(pq.raw)?3:-1;
+  }
+  return 0;
+}
+function passes(p,skip){
+  for(const f of FACETS){ if(f.k===skip||F[f.k]===null) continue; if(f.show&&!f.show()) continue; if(f.v(p)!==F[f.k]) return false; }
+  for(const d in R){ const [a,b]=R[d]; if(a===null&&b===null) continue; const v=num(p.d[d]); if(v===null) return false; if(a!==null&&v<a) return false; if(b!==null&&v>b) return false; }
+  return true;
+}
+const natural=(a,b)=>String(a).localeCompare(String(b),'ja',{numeric:true});
+
+// ---------- 画面 ----------
+const $=id=>document.getElementById(id);
+function renderFilters(base){
+  let h='';
+  for(const f of FACETS){
+    if(f.show&&!f.show()){ F[f.k]=null; continue; }
+    const cnt=new Map();
+    for(const p of base) if(passes(p,f.k)){ const v=f.v(p); if(v!==null&&v!==undefined&&v!=='') cnt.set(v,(cnt.get(v)||0)+1); }
+    const all=[...new Set(DB.parts.filter(p=>!p.del).map(f.v).filter(v=>v!==null&&v!==undefined&&v!==''))];
+    all.sort(f.order?(a,b)=>(f.order.indexOf(a)+1||99)-(f.order.indexOf(b)+1||99)||natural(a,b):f.sort||natural);
+    if(!all.length) continue;
+    const tot=[...cnt.values()].reduce((a,b)=>a+b,0);
+    h+=`<div class="grp"><h3>${esc(f.t)}${f.u?` <small>${esc(f.u)}</small>`:''}</h3><div class="chips">`+
+      `<button type="button" data-f="${f.k}" data-v="" aria-pressed="${F[f.k]===null}">すべて</button>`+
+      all.map(v=>{const c=cnt.get(v)||0, on=F[f.k]===v;
+        return `<button type="button" data-f="${f.k}" data-v="${esc(JSON.stringify(v))}" aria-pressed="${on}" ${!c&&!on?'disabled':''}>${esc(f.f?f.f(v):v)}<i>${c}</i></button>`}).join('')+
+      `</div></div>`;
+  }
+  // 寸法(範囲)
+  const dimRow=d=>{const vals=DB.parts.filter(p=>!p.del).map(p=>num(p.d[d])).filter(v=>v!==null); if(!vals.length) return '';
+    const r=R[d]||[null,null];
+    return `<div class="dim"><b>${esc(d)}</b><input inputmode="decimal" data-d="${esc(d)}" data-i="0" placeholder="以上" value="${r[0]??''}" aria-label="${esc(d)} 以上"><span>〜</span><input inputmode="decimal" data-d="${esc(d)}" data-i="1" placeholder="以下" value="${r[1]??''}" aria-label="${esc(d)} 以下"></div>
+      <div class="hint">${fmt(Math.min(...vals))}〜${fmt(Math.max(...vals))} mm・${vals.length}品番に値あり</div>`;};
+  const main=['HEX','L'], other=DIMS.filter(d=>!main.includes(d));
+  const otherOpen=other.some(d=>R[d]&&(R[d][0]!==null||R[d][1]!==null));
+  h+=`<div class="grp"><h3>寸法 <small>mm</small></h3>${main.map(dimRow).join('')}
+      <details ${otherOpen?'open':''}><summary>ほかの寸法 (HEX_Y・φY・A・B・C など)</summary>${other.map(dimRow).join('')}</details>
+      <button type="button" class="reset" id="rs">条件をすべて消す</button></div>`;
+  const af=document.activeElement, keep=af&&af.dataset&&af.dataset.d?[af.dataset.d,af.dataset.i,af.selectionStart]:null;
+  $('filters').innerHTML=h;
+  if(keep){const el=$('filters').querySelector(`input[data-d="${CSS.escape(keep[0])}"][data-i="${keep[1]}"]`); if(el){el.focus(); try{el.setSelectionRange(keep[2],keep[2])}catch(e){}}}
+}
+function itemHTML(p){
+  const s=p.s, sx=sexOf(s);
+  const meta=[s.type,s.om&&`${s.om} (${sx})`,s.std,s.dir&&(s.dir+(s.angle?' '+fmt(s.angle)+'°':''))].filter(Boolean).join(' ・ ');
+  return `<button type="button" class="item" data-id="${p.id}">
+    <span class="hn">${esc(p.hinban)}${p.sc!=='標準'?`<span class="tag">${p.sc}</span>`:''}</span>
+    <span class="meta">${esc(meta||'形状 '+p.shape)}</span>
+    <span class="fig"><div>ホース内径<b>${fmt(p.hose)}</b></div><div>HEX<b>${fmt(p.d.HEX)}</b></div><div>長さ L<b>${fmt(p.d.L)}</b></div></span>
+  </button>`;
+}
+function render(){
+  const pq=parseQ(Q);
+  const base=[];
+  for(const p of DB.parts){ if(p.del) continue; const r=rankQ(p,pq); if(r<0) continue; p.r=r; base.push(p); }
+  const hits=base.filter(p=>passes(p));
+  hits.sort((a,b)=>a.r-b.r||natural(a.prefix,b.prefix)||natural(a.sk,b.sk)||natural(a.size,b.size));
+  renderFilters(base);
+  $('n').textContent=hits.length;
+  $('jump').textContent=hits.length+'件 — 結果を見る ↓';
+  const active=FACETS.filter(f=>F[f.k]!==null).length+Object.values(R).filter(r=>r[0]!==null||r[1]!==null).length;
+  $('nsub').textContent=`件 該当${pq?` ・ 品番「${Q.trim()}」`:''}${active?` ・ 条件 ${active}つ`:''}`;
+  let h='';
+  if(!hits.length){
+    h=pq&&!base.length?`<div class="empty">品番「${esc(Q.trim())}」の金具はありません。</div>`
+      :`<div class="empty">条件に合う金具がありません。条件を減らしてください。</div>`;
+  }else{
+    h=hits.slice(0,50).map(itemHTML).join('');
+    if(hits.length>50) h+=`<div class="more">ほかに ${hits.length-50} 件あります。条件を足してください。</div>`;
+  }
+  $('list').innerHTML=h;
+}
+
+// 詳細
+function showDetail(id){
+  const p=DB.parts.find(x=>String(x.id)===String(id)); if(!p) return;
+  const s=p.s, kv=a=>`<div class="kv">${a.filter(([,v])=>v!==null&&v!==undefined&&v!=='').map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+  $('dt').textContent=p.hinban;
+  $('dbody').innerHTML=
+    `<h4>品番</h4>`+kv([['接頭辞',p.prefix],['形状',p.shape],['サイズ',p.size+' ('+p.sc+')'],['ホース内径',fmt(p.hose)+' mm'],['口金サイズ',p.kuchi],['ネジ',p.neji],['長さ L',p.d.L!=null?fmt(p.d.L)+' mm':'長さ未登録']])+
+    `<h4>形状 ${esc(p.shape)}</h4>`+kv([['タイプ',s.type],['おねじ/めねじ',s.om&&s.om+' ('+sexOf(s)+')'],['ネジ規格',s.std],['方向',s.dir],['角度',s.angle!=null&&s.angle!==''?fmt(s.angle)+'°':null],['シート',s.seat],['形状の特徴',s.feat]])+
+    `<h4>寸法 (mm)</h4>`+kv(DIMS.filter(d=>d!=='L').map(d=>[d,p.d[d]!=null?fmt(p.d[d]):null]))+
+    (p.feat?`<h4>特徴</h4><p style="margin:0">${esc(p.feat)}</p>`:'')+
+    `<p class="note">在庫・棚番号・売価は、在庫テーブル・売価テーブルとつないだときに表示します。</p>`;
+  $('dlg').showModal();
+  addRecent(p.hinban);
+}
+// 最近使った品番(5つまで)
+function addRecent(h){ let r=store.get(LR)||[]; r=[h,...r.filter(x=>x!==h)].slice(0,5); store.set(LR,r); renderRecent(); }
+function renderRecent(){
+  const r=store.get(LR)||[];
+  $('recent').innerHTML=r.length?'最近見た品番:'+r.map(h=>`<button type="button" data-h="${esc(h)}">${esc(h)}</button>`).join(''):'';
+}
+
+// ---------- 品番表(xlsx)の取り込み ----------
+const H = { // 品番表の列名 → 内部の名前
+  '品番':'hinban','接頭辞':'prefix','形状':'shape','サイズ':'size','ホース内径':'hose','口金サイズ':'kuchi','ネジ':'neji','特徴':'feat','削除フラグ':'del',
+  '形状コード':'code','タイプ':'type','方向':'dir','角度':'angle','ネジ規格':'std','おねじ/めねじ':'om','シート':'seat'
+};
+const HK=Object.fromEntries(Object.entries(H).map(([k,v])=>[key(k),v]));
+const DK=Object.fromEntries(DIMS.map(d=>[key(d),d]));
+function loadXLSX(){
+  return window.XLSX?Promise.resolve():new Promise((ok,ng)=>{
+    const tryLoad=(src,next)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=next;document.head.appendChild(s);};
+    tryLoad('vendor/xlsx.full.min.js',()=>tryLoad('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',()=>ng(new Error('読み込み用の部品を開けませんでした'))));
+  });
+}
+async function importFiles(files){
+  toast('読み込み中…');
+  await loadXLSX();
+  let parts=[],shapes=[],names=[];
+  for(const file of files){
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+    for(const sn of wb.SheetNames){
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{raw:false,defval:''});
+      if(!rows.length) continue;
+      const cols=Object.keys(rows[0]).map(key);
+      if(cols.includes(key('形状コード'))){
+        shapes=rows.map(r=>{const o={};for(const c in r){const k=HK[key(c)]; if(k) o[k]=String(r[c]).trim()||null;} o.angle=num(o.angle); return o;}).filter(o=>o.code);
+        names.push(sn);
+      }else if(cols.includes(key('品番'))){
+        parts=rows.map((r,i)=>{const o={id:i+1,d:{}};for(const c in r){const kk=key(c); if(DK[kk]) o.d[DK[kk]]=num(r[c]); else if(HK[kk]) o[HK[kk]]=String(r[c]).trim()||null;}
+          o.hose=num(o.hose); o.del=num(o.del)===1?1:0; o.size=o.size??''; o.prefix=o.prefix??''; o.shape=o.shape??''; return o;}).filter(o=>o.hinban);
+        names.push(sn);
+      }
+    }
+  }
+  if(!parts.length) throw new Error('「品番」の列があるシートが見つかりませんでした');
+  const live=parts.filter(p=>!p.del).length;
+  DB={parts,shapes,source:`${files.map(f=>f.name).join(', ')} (${live}品番${parts.length-live?`、廃番 ${parts.length-live}`:''}・形状 ${shapes.length})`};
+  const saved=store.set(LS,DB);
+  index(); clearAll();
+  toast(`${live}品番を読み込みました`+(saved?'':'(この端末には保存できないため、開き直すと消えます)'));
+  if(!shapes.length) toast('「形状コード」の列があるシートが無いため、タイプ・方向などでは絞れません');
+}
+let tt; function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(tt);tt=setTimeout(()=>m.style.display='none',4000);}
+function clearAll(){ for(const k in F) F[k]=null; for(const k in R) delete R[k]; render(); }
+
+// ---------- 操作 ----------
+$('q').addEventListener('input',e=>{Q=e.target.value;render();});
+$('qf').addEventListener('submit',e=>{e.preventDefault();$('q').blur();});
+$('qc').addEventListener('click',()=>{$('q').value='';Q='';render();$('q').focus();});
+$('filters').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.id==='rs'){ clearAll(); return; }
+  if(!b.dataset.f) return;
+  const v=b.dataset.v?JSON.parse(b.dataset.v):null;
+  F[b.dataset.f]=F[b.dataset.f]===v?null:v; render();
+});
+$('filters').addEventListener('input',e=>{
+  const el=e.target; if(!el.dataset.d) return;
+  const r=R[el.dataset.d]||(R[el.dataset.d]=[null,null]); r[+el.dataset.i]=num(el.value);
+  clearTimeout(el._t); el._t=setTimeout(render,250);
+});
+$('list').addEventListener('click',e=>{const b=e.target.closest('.item'); if(b) showDetail(b.dataset.id);});
+$('dx').addEventListener('click',()=>$('dlg').close());
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg')) $('dlg').close();});
+$('recent').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; $('q').value=b.dataset.h; Q=b.dataset.h; render();});
+$('jump').addEventListener('click',()=>$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+$('imp').addEventListener('click',()=>$('file').click());
+$('file').addEventListener('change',e=>{const fs=[...e.target.files]; e.target.value=''; if(fs.length) importFiles(fs).catch(err=>toast('読み込めませんでした: '+err.message));});
+$('sample').addEventListener('click',()=>{store.del(LS); DB=makeSample(); index(); clearAll(); toast('サンプルデータに戻しました');});
+
+index(); renderRecent(); render();
+}
+</script>
+</body>
+</html>
