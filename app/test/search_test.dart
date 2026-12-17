@@ -1,0 +1,93 @@
+import 'package:excel/excel.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kanagu_search/importer.dart';
+import 'package:kanagu_search/models.dart';
+import 'package:kanagu_search/sample_data.dart';
+
+void main() {
+  final db = makeSample();
+  final eng = SearchEngine(db);
+  List<String> hits(String q, [Map<String, Object?> sel = const {}, Map<String, Range> r = const {}]) =>
+      eng.search(q, sel, r).hits.map((p) => p.hinban).toList();
+
+  test('検索キーのそろえ方', () {
+    expect(searchKey('ｇｋｃｍ６０２８　６'), 'GKCM60286');
+    expect(searchKey('gkcm6028 6'), 'GKCM60286');
+  });
+
+  test('品番の読み方(仕様書4.12の例)', () {
+    expect(hits('').length, 81);
+    expect(hits('1005').first, 'GKC1005 -0406');
+    expect(hits('1005'), contains('GKC1005R 32'));
+    expect(hits('1005').last, 'GKC1005R 32'); // 頭が一致は後ろ
+    expect(hits('GKC 1005 9'), ['GKC1005 9', 'GKC1005 9AAA']);
+    expect(hits('ｇｋｃ１００５　９'), ['GKC1005 9', 'GKC1005 9AAA']);
+    expect(hits('GKC1005').length, 11);
+    expect(hits('1004 -0204'), ['GKC1004 -0204']);
+    expect(hits('0490'), ['GKC0490M 6', 'GKC0490M 9']);
+    expect(hits('zzz'), isEmpty);
+  });
+
+  test('廃番は出さない', () {
+    expect(hits('KKC 1001 38'), isEmpty);
+  });
+
+  test('ボタンと寸法で絞る', () {
+    expect(hits('', {'type': 'ネジ'}).length, 70);
+    expect(hits('', {'type': 'ネジ', 'om': 'めねじ'}).length, 49);
+    expect(hits('', {'type': 'ネジ', 'om': 'めねじ', 'dir': 'エルボ'}).length, 14);
+    expect(hits('', {'type': 'ネジ', 'om': 'めねじ', 'dir': 'エルボ'}, {'HEX': const Range(20)}).length, 9);
+    // ネジ以外を選ぶと おねじ/めねじ の条件は使わない
+    expect(hits('', {'type': 'フランジ', 'om': 'めねじ'}).length, 6);
+  });
+
+  test('ボタンごとの件数', () {
+    final r = eng.search('', {'type': 'ネジ'}, {});
+    final types = {for (final e in r.options['type']!) e.key: e.value};
+    expect(types['ネジ'], 70);
+    expect(types['フランジ'], 6);
+    expect(r.options.containsKey('om'), isTrue);
+    expect(r.options.containsKey('angle'), isFalse);
+  });
+
+  test('保存して読み戻せる', () {
+    final back = Db.fromJson(db.toJson());
+    expect(SearchEngine(back).search('GKC 1005 9', {}, {}).hits.length, 2);
+  });
+
+  test('品番表(xlsx)の取り込み', () {
+    final x = Excel.createExcel();
+    final parts = x['parts'];
+    parts.appendRow([for (final h in ['品番', '接頭辞', '形状', 'サイズ', 'ホース内径', 'HEX', 'φY', 'L', '削除フラグ']) TextCellValue(h)]);
+    parts.appendRow([TextCellValue('GKC1005 9'), TextCellValue('GKC'), TextCellValue('1005'), TextCellValue('9'),
+      const IntCellValue(9), const IntCellValue(19), null, const DoubleCellValue(60.5), const IntCellValue(0)]);
+    parts.appendRow([TextCellValue('GKC0490M 6'), TextCellValue('GKC'), TextCellValue('0490M'), TextCellValue('6'),
+      const IntCellValue(6), const IntCellValue(17), const IntCellValue(21), const IntCellValue(70), const IntCellValue(0)]);
+    parts.appendRow([TextCellValue('KKC1005 12'), TextCellValue('KKC'), const IntCellValue(1005), TextCellValue('12'),
+      const IntCellValue(12), const IntCellValue(24), null, null, const IntCellValue(1)]);
+    final shapes = x['shapes'];
+    shapes.appendRow([for (final h in ['形状コード', 'タイプ', '方向', '角度', 'ネジ規格', 'おねじ/めねじ']) TextCellValue(h)]);
+    shapes.appendRow([TextCellValue('1005'), TextCellValue('ネジ'), TextCellValue('ストレート'), null,
+      TextCellValue('管用平行(G)'), TextCellValue('めねじ')]);
+    shapes.appendRow([TextCellValue('0490M'), TextCellValue('ネジ'), TextCellValue('エルボ'), const IntCellValue(90),
+      TextCellValue('メートル(M)'), TextCellValue('おねじ')]);
+    x.delete('Sheet1');
+    final d = importWorkbooks([('test.xlsx', x.encode()!)]);
+    expect(d.live.length, 2);
+    expect(d.parts.length, 3);
+    expect(d.parts[2].shape, '1005'); // 数で入っていても文字に
+    expect(d.parts[0].d['L'], 60.5);
+    expect(d.parts[1].d['φY'], 21);
+    expect(d.parts[1].s.angle, 90);
+    final e = SearchEngine(d);
+    expect(e.search('', {'dir': 'エルボ'}, {}).hits.single.hinban, 'GKC0490M 6');
+    expect(e.search('490', {}, {}).hits.single.hinban, 'GKC0490M 6');
+  });
+
+  test('品番の列がないファイルはエラー', () {
+    final x = Excel.createExcel();
+    x['Sheet1'].appendRow([TextCellValue('なにか')]);
+    x['Sheet1'].appendRow([TextCellValue('1')]);
+    expect(() => importWorkbooks([('a.xlsx', x.encode()!)]), throwsA(isA<ImportError>()));
+  });
+}
