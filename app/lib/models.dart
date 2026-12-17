@@ -277,6 +277,9 @@ class Facet {
   final bool Function(Map<String, Object?> sel)? visible;
   final String Function(Object v)? label;
 
+  /// 並びの最後に回す値(「その他」など)
+  final List<String> last;
+
   const Facet({
     required this.id,
     required this.title,
@@ -285,6 +288,7 @@ class Facet {
     this.order,
     this.visible,
     this.label,
+    this.last = const [],
   });
 
   bool isVisible(Map<String, Object?> sel) => visible?.call(sel) ?? true;
@@ -293,6 +297,8 @@ class Facet {
       label?.call(v) ?? (v is double ? fmt(v) : v.toString());
 
   int compare(Object a, Object b) {
+    final la = last.contains(a), lb = last.contains(b);
+    if (la != lb) return la ? 1 : -1;
     if (a is num && b is num) return a.compareTo(b);
     final o = order;
     if (o != null) {
@@ -331,7 +337,13 @@ final facets = <Facet>[
     order: const ['ユニファイ', '管用平行(G)', 'メートル(M)', '管用テーパー(R)'],
     visible: (sel) => sel['type'] == 'ネジ',
   ),
-  Facet(id: 'seat', title: 'シート面', value: (p) => p.s.seat),
+  // シート面が空欄の形状は「その他」にまとめる
+  Facet(
+    id: 'seat',
+    title: 'シート面',
+    value: (p) => (p.s.seat == null || p.s.seat!.isEmpty) ? 'その他' : p.s.seat,
+    last: const ['その他'],
+  ),
   Facet(
     id: 'dir',
     title: '方向',

@@ -44,6 +44,10 @@ void main() {
   test('シート面で絞る', () {
     expect(hits('', {'seat': 'メス(30°)'}).length, 29);
     expect(hits('', {'seat': 'Oリングシール'}), containsAll(['GKC0490M 6', 'GKCFL61 19']));
+    // シート面が空欄の形状(R101・EJ01・P90)は「その他」
+    expect(hits('', {'seat': 'その他'}).length, 8);
+    final seats = eng.search('', {}, {}).options['seat']!.map((e) => e.key).toList();
+    expect(seats.last, 'その他');
   });
 
   test('めねじはナットと表示する', () {
