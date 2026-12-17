@@ -41,6 +41,15 @@ void main() {
     expect(hits('', {'type': 'フランジ', 'om': 'めねじ'}).length, 6);
   });
 
+  test('シート面で絞る', () {
+    expect(hits('', {'seat': 'メス(30°)'}).length, 29);
+    expect(hits('', {'seat': 'Oリングシール'}), containsAll(['GKC0490M 6', 'GKCFL61 19']));
+  });
+
+  test('めねじはナットと表示する', () {
+    expect(db.parts.firstWhere((p) => p.hinban == 'GKC1005 9').s.sex, 'ナット');
+  });
+
   test('ボタンごとの件数', () {
     final r = eng.search('', {'type': 'ネジ'}, {});
     final types = {for (final e in r.options['type']!) e.key: e.value};

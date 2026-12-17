@@ -73,8 +73,8 @@ class Shape {
 
   static const empty = Shape(code: '');
 
-  /// おねじ → オス、めねじ → メス
-  String? get sex => om == 'おねじ' ? 'オス' : (om == 'めねじ' ? 'メス' : null);
+  /// おねじ → オス、めねじ → ナット
+  String? get sex => om == 'おねじ' ? 'オス' : (om == 'めねじ' ? 'ナット' : null);
 
   Map<String, Object?> toJson() => {
         'code': code,
@@ -322,7 +322,7 @@ final facets = <Facet>[
     value: (p) => p.s.om,
     order: const ['おねじ', 'めねじ'],
     visible: (sel) => sel['type'] == 'ネジ',
-    label: (v) => v == 'おねじ' ? 'おねじ (オス)' : (v == 'めねじ' ? 'めねじ (メス)' : '$v'),
+    label: (v) => v == 'おねじ' ? 'おねじ (オス)' : (v == 'めねじ' ? 'めねじ (ナット)' : '$v'),
   ),
   Facet(
     id: 'std',
@@ -331,6 +331,7 @@ final facets = <Facet>[
     order: const ['ユニファイ', '管用平行(G)', 'メートル(M)', '管用テーパー(R)'],
     visible: (sel) => sel['type'] == 'ネジ',
   ),
+  Facet(id: 'seat', title: 'シート面', value: (p) => p.s.seat),
   Facet(
     id: 'dir',
     title: '方向',

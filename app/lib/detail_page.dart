@@ -76,7 +76,7 @@ class DetailPage extends StatelessWidget {
                   ('ネジ規格', s.std),
                   ('方向', s.dir),
                   ('角度', s.angle == null ? null : '${fmt(s.angle)}°'),
-                  ('シート', s.seat),
+                  ('シート面', s.seat),
                   ('形状の特徴', s.feat),
                 ]),
                 section('寸法 (mm)', [

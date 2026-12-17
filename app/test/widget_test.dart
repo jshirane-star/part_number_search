@@ -30,7 +30,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('70件を表示'), findsOneWidget);
     // ネジを選ぶと おねじ/めねじ が出る
-    await t.tap(find.byKey(const Key('chip-om-めねじ (メス)')));
+    await t.tap(find.byKey(const Key('chip-om-めねじ (ナット)')));
     await t.pumpAndSettle();
     expect(find.text('49件を表示'), findsOneWidget);
     await t.tap(find.text('49件を表示'));
@@ -44,6 +44,8 @@ void main() {
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     await t.pumpWidget(KanaguApp(initialDb: makeSample()));
+    await t.ensureVisible(find.byKey(const Key('chip-dir-エルボ')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('chip-dir-エルボ')));
     await t.pump();
     expect(count(t), '20');

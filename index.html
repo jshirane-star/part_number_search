@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>金具の品番検索</title>
-<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
+<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -181,7 +181,7 @@ const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>
 const num = v => { if(v===null||v===undefined||v==='') return null; const x=parseFloat(String(v).normalize('NFKC').replace(/,/g,'')); return isFinite(x)?x:null; };
 const fmt = v => v===null||v===undefined||v===''?'—':String(+(+v).toFixed(2));
 const DIMS = ['HEX','HEX_Y','φY','A','B','C','HEX_D','φD','H','球C','L'];
-const sexOf = sh => sh&&sh.om==='おねじ'?'オス':sh&&sh.om==='めねじ'?'メス':null;
+const sexOf = sh => sh&&sh.om==='おねじ'?'オス':sh&&sh.om==='めねじ'?'ナット':null;
 
 // ---------- データの保存 ----------
 const LS='pns.data.v1', LR='pns.recent.v1';
@@ -198,13 +198,14 @@ function index(){
 }
 
 // ---------- 絞り込みの条件 ----------
-const F = {hose:null,type:null,om:null,std:null,dir:null,angle:null,prefix:null};
+const F = {hose:null,type:null,om:null,std:null,dir:null,angle:null,prefix:null,seat:null};
 const R = {}; // 寸法の範囲 {HEX:[min,max]}
 let Q = '';
 const FACETS = [
   {k:'hose',t:'ホース内径',u:'mm',v:p=>p.hose,sort:(a,b)=>a-b,f:v=>fmt(v)},
   {k:'type',t:'タイプ',v:p=>p.s.type,order:['ネジ','フランジ','アイジョイント','パイプ']},
-  {k:'om',t:'おねじ / めねじ',v:p=>p.s.om,order:['おねじ','めねじ'],show:()=>F.type==='ネジ',f:v=>v+(v==='おねじ'?' (オス)':' (メス)')},
+  {k:'om',t:'おねじ / めねじ',v:p=>p.s.om,order:['おねじ','めねじ'],show:()=>F.type==='ネジ',f:v=>v+(v==='おねじ'?' (オス)':' (ナット)')},
+  {k:'seat',t:'シート面',v:p=>p.s.seat},
   {k:'std',t:'ネジ規格',v:p=>p.s.std,order:['ユニファイ','管用平行(G)','メートル(M)','管用テーパー(R)'],show:()=>F.type==='ネジ'},
   {k:'dir',t:'方向',v:p=>p.s.dir,order:['ストレート','エルボ']},
   {k:'angle',t:'角度',v:p=>num(p.s.angle),sort:(a,b)=>a-b,show:()=>F.dir==='エルボ',f:v=>fmt(v)+'°'},
@@ -321,7 +322,7 @@ function showDetail(id){
   $('dt').textContent=p.hinban;
   $('dbody').innerHTML=
     `<h4>品番</h4>`+kv([['接頭辞',p.prefix],['形状',p.shape],['サイズ',p.size],['ホース内径',fmt(p.hose)+' mm'],['口金サイズ',p.kuchi],['ネジ',p.neji],['長さ L',p.d.L!=null?fmt(p.d.L)+' mm':'長さ未登録']])+
-    `<h4>形状 ${esc(p.shape)}</h4>`+kv([['タイプ',s.type],['おねじ/めねじ',s.om&&s.om+' ('+sexOf(s)+')'],['ネジ規格',s.std],['方向',s.dir],['角度',s.angle!=null&&s.angle!==''?fmt(s.angle)+'°':null],['シート',s.seat],['形状の特徴',s.feat]])+
+    `<h4>形状 ${esc(p.shape)}</h4>`+kv([['タイプ',s.type],['おねじ/めねじ',s.om&&s.om+' ('+sexOf(s)+')'],['ネジ規格',s.std],['方向',s.dir],['角度',s.angle!=null&&s.angle!==''?fmt(s.angle)+'°':null],['シート面',s.seat],['形状の特徴',s.feat]])+
     `<h4>寸法 (mm)</h4>`+kv(DIMS.filter(d=>d!=='L').map(d=>[d,p.d[d]!=null?fmt(p.d[d]):null]))+
     (p.feat?`<h4>特徴</h4><p style="margin:0">${esc(p.feat)}</p>`:'')+
     `<p class="note">在庫・棚番号・売価は、在庫テーブル・売価テーブルとつないだときに表示します。</p>`;
