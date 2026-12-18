@@ -54,6 +54,26 @@ void main() {
     expect(db.parts.firstWhere((p) => p.hinban == 'GKC1005 9').s.sex, 'ナット');
   });
 
+  test('ネジの大きさで絞る', () {
+    expect(threadSize('G1/2'), 0.5);
+    expect(threadSize('1-1/16-12UN'), 1.0625);
+    expect(threadSize('M14×1.5'), 14);
+    // ネジ規格を選ぶまでは出さない
+    expect(eng.search('', {'type': 'ネジ'}, {}).options.containsKey('neji'), isFalse);
+    final r = eng.search('', {'type': 'ネジ', 'std': '管用平行(G)'}, {});
+    final sizes = r.options['neji']!.map((e) => e.key).toList();
+    expect(sizes.first, 'G1/4');
+    expect(sizes.every((v) => '$v'.startsWith('G')), isTrue); // 選んだ規格の大きさだけ
+    // 大きさを選んでも、ほかの規格のボタンは押せる(件数が0にならない)
+    final r2 = eng.search('', {'type': 'ネジ', 'std': '管用平行(G)', 'neji': 'G1/2'}, {});
+    final stds = {for (final e in r2.options['std']!) e.key: e.value};
+    expect(stds['ユニファイ'], greaterThan(0));
+    expect(sizes.indexOf('G3/8') < sizes.indexOf('G1/2'), isTrue);
+    expect(sizes.indexOf('G1/2') < sizes.indexOf('G1'), isTrue);
+    expect(hits('', {'type': 'ネジ', 'std': '管用平行(G)', 'neji': 'G1/2'}),
+        ['GJC1090 12', 'GKC1002 12', 'GKC1005 12', 'GKC1045 12', 'GKC1090 12', 'GNC1005 12', 'KKC1005 12']);
+  });
+
   test('並べ替え', () {
     List<String> sorted(String key, bool desc, [Map<String, Object?> sel = const {}]) =>
         eng.search('', sel, {}, sortKey: key, desc: desc).hits.map((p) => p.hinban).toList();

@@ -105,6 +105,8 @@ class _SearchPageState extends State<SearchPage> {
 
   void _select(String facet, Object? value) {
     sel[facet] = sel[facet] == value ? null : value;
+    // 規格が変わったらネジの大きさは選び直す
+    if (facet == 'type' || facet == 'std') sel.remove('neji');
     for (final f in facets) {
       if (!f.isVisible(sel)) sel.remove(f.id);
     }

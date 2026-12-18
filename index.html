@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>金具の品番検索</title>
-<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わり、品番・ホース内径・寸法で昇順や降順に並べ替えられる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
+<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・ネジの大きさ・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わり、品番・ホース内径・寸法で昇順や降順に並べ替えられる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -208,7 +208,7 @@ function index(){
 }
 
 // ---------- 絞り込みの条件 ----------
-const F = {hose:null,type:null,om:null,std:null,dir:null,angle:null,prefix:null,seat:null};
+const F = {hose:null,type:null,om:null,std:null,neji:null,dir:null,angle:null,prefix:null,seat:null};
 const R = {}; // 寸法の範囲 {HEX:[min,max]}
 let Q = '';
 const FACETS = [
@@ -217,6 +217,8 @@ const FACETS = [
   {k:'om',t:'おねじ / めねじ',v:p=>p.s.om,order:['おねじ','めねじ'],show:()=>F.type==='ネジ',f:v=>v+(v==='おねじ'?' (オス)':' (ナット)')},
   {k:'seat',t:'シート面',v:p=>p.s.seat||'その他',sort:(a,b)=>(a==='その他')-(b==='その他')||natural(a,b)}, // シート面が空欄の形状は「その他」
   {k:'std',t:'ネジ規格',v:p=>p.s.std,order:['ユニファイ','管用平行(G)','メートル(M)','管用テーパー(R)'],show:()=>F.type==='ネジ'},
+  // ネジの大きさ(G1/2 など)。ネジ規格を選んだときだけ出し、小さい順に並べる
+  {k:'neji',t:'ネジ',v:p=>p.neji||null,show:()=>F.type==='ネジ'&&F.std!==null,scope:p=>p.s.std===F.std,sort:(a,b)=>threadSize(a)-threadSize(b)||natural(a,b)},
   {k:'dir',t:'方向',v:p=>p.s.dir,order:['ストレート','エルボ']},
   {k:'angle',t:'角度',v:p=>num(p.s.angle),sort:(a,b)=>a-b,show:()=>F.dir==='エルボ',f:v=>fmt(v)+'°'},
   {k:'prefix',t:'接頭辞',v:p=>p.prefix},
@@ -255,10 +257,19 @@ function rankQ(p,pq){
   }
   return 0;
 }
+// タイプ・ネジ規格の件数は、ネジの大きさの選択を無視して数える(規格を変えると大きさは外れるため)
+const RESETS={type:['neji'],std:['neji']};
 function passes(p,skip){
-  for(const f of FACETS){ if(f.k===skip||F[f.k]===null) continue; if(f.show&&!f.show()) continue; if(f.v(p)!==F[f.k]) return false; }
+  for(const f of FACETS){ if((Array.isArray(skip)?skip.includes(f.k):f.k===skip)||F[f.k]===null) continue; if(f.show&&!f.show()) continue; if(f.v(p)!==F[f.k]) return false; }
   for(const d in R){ const [a,b]=R[d]; if(a===null&&b===null) continue; const v=num(p.d[d]); if(v===null) return false; if(a!==null&&v<a) return false; if(b!==null&&v>b) return false; }
   return true;
+}
+// ネジ表記の大きさ: G1/2 → 0.5、1-1/16-12UN → 1.0625、M14×1.5 → 14
+function threadSize(s){
+  const t=String(s).normalize('NFKC').replace(/^[A-Z]+/i,'');
+  let m=t.match(/^(\d+)-(\d+)\/(\d+)/); if(m) return +m[1]+m[2]/m[3];
+  m=t.match(/^(\d+)\/(\d+)/); if(m) return m[1]/m[2];
+  m=t.match(/^(\d+(?:\.\d+)?)/); return m?+m[1]:1e9;
 }
 const natural=(a,b)=>String(a).localeCompare(String(b),'ja',{numeric:true});
 
@@ -292,8 +303,8 @@ function renderFilters(base){
   for(const f of FACETS){
     if(f.show&&!f.show()){ F[f.k]=null; continue; }
     const cnt=new Map();
-    for(const p of base) if(passes(p,f.k)){ const v=f.v(p); if(v!==null&&v!==undefined&&v!=='') cnt.set(v,(cnt.get(v)||0)+1); }
-    const all=[...new Set(DB.parts.filter(p=>!p.del).map(f.v).filter(v=>v!==null&&v!==undefined&&v!==''))];
+    for(const p of base) if(passes(p,[f.k,...(RESETS[f.k]||[])])){ const v=f.v(p); if(v!==null&&v!==undefined&&v!=='') cnt.set(v,(cnt.get(v)||0)+1); }
+    const all=[...new Set(DB.parts.filter(p=>!p.del&&(!f.scope||f.scope(p))).map(f.v).filter(v=>v!==null&&v!==undefined&&v!==''))];
     all.sort(f.order?(a,b)=>(f.order.indexOf(a)+1||99)-(f.order.indexOf(b)+1||99)||natural(a,b):f.sort||natural);
     if(!all.length) continue;
     const tot=[...cnt.values()].reduce((a,b)=>a+b,0);
@@ -428,7 +439,9 @@ $('filters').addEventListener('click',e=>{
   if(b.id==='rs'){ clearAll(); return; }
   if(!b.dataset.f) return;
   const v=b.dataset.v?JSON.parse(b.dataset.v):null;
-  F[b.dataset.f]=F[b.dataset.f]===v?null:v; render();
+  F[b.dataset.f]=F[b.dataset.f]===v?null:v;
+  if(b.dataset.f==='type'||b.dataset.f==='std') F.neji=null; // 規格が変わったらネジの大きさは選び直す
+  render();
 });
 $('filters').addEventListener('input',e=>{
   const el=e.target; if(!el.dataset.d) return;

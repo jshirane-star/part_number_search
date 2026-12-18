@@ -38,6 +38,17 @@ String fmt(num? v) {
   return r == r.roundToDouble() ? r.toInt().toString() : r.toString();
 }
 
+/// ネジ表記の大きさ: G1/2 → 0.5、1-1/16-12UN → 1.0625、M14×1.5 → 14。読めなければ最後
+double threadSize(String s) {
+  final t = nz(s).replaceFirst(RegExp(r'^[A-Z]+'), '');
+  var m = RegExp(r'^(\d+)-(\d+)/(\d+)').firstMatch(t);
+  if (m != null) return int.parse(m[1]!) + int.parse(m[2]!) / int.parse(m[3]!);
+  m = RegExp(r'^(\d+)/(\d+)').firstMatch(t);
+  if (m != null) return int.parse(m[1]!) / int.parse(m[2]!);
+  m = RegExp(r'^(\d+(?:\.\d+)?)').firstMatch(t);
+  return m != null ? double.parse(m[1]!) : 1e9;
+}
+
 /// 数字の部分を数として比べる並べ替え(9 < 12 < 9AAA にならず 9 < 9AAA < 12)。
 int naturalCompare(String a, String b) {
   final re = RegExp(r'(\d+(?:\.\d+)?)|(\D+)');
@@ -296,6 +307,12 @@ class Facet {
   /// 並びの最後に回す値(「その他」など)
   final List<String> last;
 
+  /// 大きさで並べるときの値(ネジの大きさなど)
+  final double Function(Object v)? sizeOf;
+
+  /// 選択肢に出す品番の範囲(ネジの大きさは、選んだネジ規格の品番だけ)
+  final bool Function(Part p, Map<String, Object?> sel)? scope;
+
   const Facet({
     required this.id,
     required this.title,
@@ -305,6 +322,8 @@ class Facet {
     this.visible,
     this.label,
     this.last = const [],
+    this.sizeOf,
+    this.scope,
   });
 
   bool isVisible(Map<String, Object?> sel) => visible?.call(sel) ?? true;
@@ -316,6 +335,11 @@ class Facet {
     final la = last.contains(a), lb = last.contains(b);
     if (la != lb) return la ? 1 : -1;
     if (a is num && b is num) return a.compareTo(b);
+    final sz = sizeOf;
+    if (sz != null) {
+      final c = sz(a).compareTo(sz(b));
+      if (c != 0) return c;
+    }
     final o = order;
     if (o != null) {
       int ix(Object v) {
@@ -352,6 +376,15 @@ final facets = <Facet>[
     value: (p) => p.s.std,
     order: const ['ユニファイ', '管用平行(G)', 'メートル(M)', '管用テーパー(R)'],
     visible: (sel) => sel['type'] == 'ネジ',
+  ),
+  // ネジの大きさ(G1/2 など)。ネジ規格を選んだときだけ出し、小さい順に並べる
+  Facet(
+    id: 'neji',
+    title: 'ネジ',
+    value: (p) => (p.neji == null || p.neji!.isEmpty) ? null : p.neji,
+    visible: (sel) => sel['type'] == 'ネジ' && sel['std'] != null,
+    sizeOf: (v) => threadSize(v.toString()),
+    scope: (p, sel) => p.s.std == sel['std'],
   ),
   // シート面が空欄の形状は「その他」にまとめる
   Facet(
@@ -406,6 +439,12 @@ class SearchResult {
   });
 }
 
+/// タイプ・ネジ規格の件数は、ネジの大きさの選択を無視して数える(規格を変えると大きさは外れるため)
+const _resets = {
+  'type': {'neji'},
+  'std': {'neji'},
+};
+
 class SearchEngine {
   final Db db;
   late final Map<String, List<Object>> _allValues;
@@ -434,10 +473,10 @@ class SearchEngine {
     Part p,
     Map<String, Object?> sel,
     Map<String, Range> ranges, {
-    String? skip,
+    Set<String> skip = const {},
   }) {
     for (final f in facets) {
-      if (f.id == skip) continue;
+      if (skip.contains(f.id)) continue;
       final want = sel[f.id];
       if (want == null || !f.isVisible(sel)) continue;
       if (f.value(p) != want) return false;
@@ -501,12 +540,19 @@ class SearchEngine {
       if (!f.isVisible(sel)) continue;
       final cnt = <Object, int>{};
       for (final (p, _) in base) {
-        if (!_passes(p, sel, ranges, skip: f.id)) continue;
+        if (!_passes(p, sel, ranges, skip: {f.id, ...?_resets[f.id]})) continue;
         final v = f.value(p);
         if (v == null || v == '') continue;
         cnt[v] = (cnt[v] ?? 0) + 1;
       }
-      options[f.id] = [for (final v in _allValues[f.id]!) MapEntry(v, cnt[v] ?? 0)];
+      final all = f.scope == null
+          ? _allValues[f.id]!
+          : ({
+              for (final p in db.live)
+                if (f.scope!(p, sel) && f.value(p) != null) f.value(p)!
+            }.toList()
+            ..sort(f.compare));
+      options[f.id] = [for (final v in all) MapEntry(v, cnt[v] ?? 0)];
     }
     return SearchResult(
       hits: [for (final e in hits) e.$1],
