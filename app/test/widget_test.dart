@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kanagu_search/main.dart';
 import 'package:kanagu_search/sample_data.dart';
+import 'package:kanagu_search/search_page.dart';
 import 'package:material_ui/material_ui.dart';
 
 String count(WidgetTester t) => (t.widget(find.byKey(const Key('count'))) as Text).data!;
@@ -52,6 +53,14 @@ void main() {
     await t.enterText(find.byKey(const Key('dim-HEX-0')), '20');
     await t.pump(const Duration(milliseconds: 300));
     expect(count(t), '9');
+    // 並べ替え: HEX の降順
+    await t.tap(find.byKey(const Key('sort-key')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, 'HEX').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('降順 ↓'));
+    await t.pumpAndSettle();
+    expect(find.byType(PartTile).evaluate().map((e) => (e.widget as PartTile).part.hinban).first, 'GKC1045 25'); // HEX 41 が同じなら品番順
     await t.tap(find.text('GJC1090 12'));
     await t.pumpAndSettle();
     expect(find.text('メス(30°)'), findsOneWidget);

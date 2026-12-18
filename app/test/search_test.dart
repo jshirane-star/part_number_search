@@ -54,6 +54,22 @@ void main() {
     expect(db.parts.firstWhere((p) => p.hinban == 'GKC1005 9').s.sex, 'ナット');
   });
 
+  test('並べ替え', () {
+    List<String> sorted(String key, bool desc, [Map<String, Object?> sel = const {}]) =>
+        eng.search('', sel, {}, sortKey: key, desc: desc).hits.map((p) => p.hinban).toList();
+    expect(sorted('L', false).first, 'GKC1004 6J'); // L 52 がいちばん短い
+    expect(sorted('L', true).first, 'KKCFL6190 32'); // L 149 がいちばん長い
+    expect(sorted('hose', true).first, 'GKC1005 50');
+    expect(sorted('hinban', false).first, 'AKCR101 6');
+    // 値が空欄の品番(フランジ等の HEX)は、昇順でも降順でも最後
+    final hexAsc = sorted('HEX', false), hexDesc = sorted('HEX', true);
+    expect(db.parts.firstWhere((p) => p.hinban == hexAsc.last).d['HEX'], isNull);
+    expect(db.parts.firstWhere((p) => p.hinban == hexDesc.last).d['HEX'], isNull);
+    expect(hexDesc.first, 'GKC1005 50');
+    expect(eng.sortKeys, containsAll(['match', 'hinban', 'hose', 'HEX', 'L', 'A']));
+    expect(eng.sortKeys, isNot(contains('H'))); // 値がひとつもない寸法は出さない
+  });
+
   test('ボタンごとの件数', () {
     final r = eng.search('', {'type': 'ネジ'}, {});
     final types = {for (final e in r.options['type']!) e.key: e.value};

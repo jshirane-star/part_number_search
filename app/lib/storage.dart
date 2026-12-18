@@ -42,6 +42,25 @@ class Storage {
     }
   }
 
+  /// 並べ替えの項目と向き
+  Future<(String, bool)?> loadSort() async {
+    try {
+      final f = await _file('sort.json');
+      if (!await f.exists()) return null;
+      final j = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      return (j['key'] as String, j['desc'] as bool);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveSort(String key, bool desc) async {
+    try {
+      final f = await _file('sort.json');
+      await f.writeAsString(jsonEncode({'key': key, 'desc': desc}));
+    } catch (_) {}
+  }
+
   Future<void> saveRecent(List<String> r) async {
     try {
       final f = await _file('recent.json');

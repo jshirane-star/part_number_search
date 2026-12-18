@@ -266,6 +266,22 @@ class ParsedQuery {
   }
 }
 
+/// 並べ替えの項目名
+String sortName(String key) => const {
+      'match': '一致順',
+      'hinban': '品番',
+      'hose': 'ホース内径',
+      'L': '長さ L',
+    }[key] ??
+    key;
+
+/// 並べ替えに使う値
+Object? sortValue(Part p, String key) => switch (key) {
+      'hinban' => p.hinban,
+      'hose' => p.hose,
+      _ => p.d[key],
+    };
+
 /// ボタンで選ぶ絞り込み条件
 class Facet {
   final String id, title;
@@ -437,23 +453,48 @@ class SearchEngine {
     return true;
   }
 
-  SearchResult search(String q, Map<String, Object?> sel, Map<String, Range> ranges) {
+  /// 並べ替えに使える項目(一致順・品番・ホース内径と、値のある寸法)
+  List<String> get sortKeys => ['match', 'hinban', 'hose', ...dims.where(_dimStats.containsKey)];
+
+  /// [sortKey] で並べる。値が空欄の品番は、向きにかかわらず最後。同じ値どうしは一致順。
+  SearchResult search(
+    String q,
+    Map<String, Object?> sel,
+    Map<String, Range> ranges, {
+    String sortKey = 'match',
+    bool desc = false,
+  }) {
     final pq = ParsedQuery.parse(q, db.prefixes);
     final base = <(Part, int)>[];
     for (final p in db.live) {
       final r = pq == null ? 0 : pq.rank(p);
       if (r >= 0) base.add((p, r));
     }
-    final hits = base.where((e) => _passes(e.$1, sel, ranges)).toList()
-      ..sort((a, b) {
-        var c = a.$2.compareTo(b.$2);
-        if (c != 0) return c;
-        c = naturalCompare(a.$1.prefix, b.$1.prefix);
-        if (c != 0) return c;
-        c = naturalCompare(a.$1.shapeKey, b.$1.shapeKey);
-        if (c != 0) return c;
-        return naturalCompare(a.$1.size, b.$1.size);
+    int byMatch((Part, int) a, (Part, int) b) {
+      var c = a.$2.compareTo(b.$2);
+      if (c != 0) return c;
+      c = naturalCompare(a.$1.prefix, b.$1.prefix);
+      if (c != 0) return c;
+      c = naturalCompare(a.$1.shapeKey, b.$1.shapeKey);
+      if (c != 0) return c;
+      return naturalCompare(a.$1.size, b.$1.size);
+    }
+
+    final hits = base.where((e) => _passes(e.$1, sel, ranges)).toList();
+    if (sortKey == 'match') {
+      hits.sort(byMatch);
+    } else {
+      hits.sort((a, b) {
+        final x = sortValue(a.$1, sortKey), y = sortValue(b.$1, sortKey);
+        if (x == null || y == null) {
+          if (x == null && y == null) return byMatch(a, b);
+          return x == null ? 1 : -1;
+        }
+        var c = x is num && y is num ? x.compareTo(y) : naturalCompare('$x', '$y');
+        if (desc) c = -c;
+        return c != 0 ? c : byMatch(a, b);
       });
+    }
 
     final options = <String, List<MapEntry<Object, int>>>{};
     for (final f in facets) {

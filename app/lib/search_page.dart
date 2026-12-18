@@ -36,6 +36,8 @@ class _SearchPageState extends State<SearchPage> {
   List<String> recent = [];
   Timer? _dimTimer;
   bool busy = false;
+  String sortKey = 'match';
+  bool desc = false;
 
   @override
   void initState() {
@@ -51,10 +53,15 @@ class _SearchPageState extends State<SearchPage> {
     final st = widget.storage;
     if (st == null) return;
     final r = await st.loadRecent();
+    final so = await st.loadSort();
     final saved = widget.loadSaved ? await st.loadDb() : null;
     if (!mounted) return;
     setState(() {
       recent = r;
+      if (so != null) {
+        sortKey = so.$1;
+        desc = so.$2;
+      }
       if (saved != null) _setDb(saved);
     });
   }
@@ -83,7 +90,18 @@ class _SearchPageState extends State<SearchPage> {
     }
   }
 
-  SearchResult _search() => engine.search(queryCtl.text, sel, ranges);
+  SearchResult _search() {
+    if (!engine.sortKeys.contains(sortKey)) sortKey = 'match';
+    return engine.search(queryCtl.text, sel, ranges, sortKey: sortKey, desc: desc);
+  }
+
+  void _setSort(String key, bool d) {
+    setState(() {
+      sortKey = key;
+      desc = d;
+    });
+    widget.storage?.saveSort(key, d);
+  }
 
   void _select(String facet, Object? value) {
     sel[facet] = sel[facet] == value ? null : value;
@@ -251,6 +269,10 @@ class _SearchPageState extends State<SearchPage> {
           activeCount: _activeCount,
           onTap: _openDetail,
           bottomPadding: wide ? 16 : 96,
+          sortKeys: engine.sortKeys,
+          sortKey: sortKey,
+          desc: desc,
+          onSort: _setSort,
         );
         return Column(children: [
           _SearchHeader(
@@ -387,6 +409,10 @@ class _ResultList extends StatelessWidget {
   final int activeCount;
   final ValueChanged<Part> onTap;
   final double bottomPadding;
+  final List<String> sortKeys;
+  final String sortKey;
+  final bool desc;
+  final void Function(String key, bool desc) onSort;
 
   const _ResultList({
     required this.result,
@@ -394,6 +420,10 @@ class _ResultList extends StatelessWidget {
     required this.activeCount,
     required this.onTap,
     required this.bottomPadding,
+    required this.sortKeys,
+    required this.sortKey,
+    required this.desc,
+    required this.onSort,
   });
 
   @override
@@ -414,6 +444,7 @@ class _ResultList extends StatelessWidget {
             key: const Key('count'),
             style: const TextStyle(fontSize: 52, height: 1, fontWeight: FontWeight.w700, color: accent)),
         Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(sub, style: TextStyle(color: mute))),
+        _SortBar(keys: sortKeys, sortKey: sortKey, desc: desc, onSort: onSort),
       ]),
     );
 
@@ -438,7 +469,7 @@ class _ResultList extends StatelessWidget {
       itemCount: shown.length + 1 + (extra == null ? 0 : 1),
       itemBuilder: (context, i) {
         if (i == 0) return header;
-        if (i <= shown.length) return PartTile(part: shown[i - 1], onTap: () => onTap(shown[i - 1]));
+        if (i <= shown.length) return PartTile(part: shown[i - 1], sortKey: sortKey, onTap: () => onTap(shown[i - 1]));
         return extra!;
       },
     );
@@ -448,7 +479,10 @@ class _ResultList extends StatelessWidget {
 class PartTile extends StatelessWidget {
   final Part part;
   final VoidCallback onTap;
-  const PartTile({super.key, required this.part, required this.onTap});
+
+  /// 並べ替えに使っている項目。その数字に色を付け、一覧にない寸法なら足す
+  final String sortKey;
+  const PartTile({super.key, required this.part, required this.onTap, this.sortKey = 'match'});
 
   @override
   Widget build(BuildContext context) {
@@ -461,17 +495,21 @@ class PartTile extends StatelessWidget {
       if (s.dir != null) s.dir! + (s.angle != null ? ' ${fmt(s.angle)}°' : ''),
     ].whereType<String>().join(' ・ ');
 
-    Widget fig(String label, double? v, bool left) => Padding(
+    Widget fig(String key, String label, double? v, bool left) => Padding(
           padding: EdgeInsets.only(left: left ? 0 : 14, right: left ? 18 : 0),
           child: Column(crossAxisAlignment: left ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
             Text(label, style: TextStyle(fontSize: 13, color: mute)),
-            Text(fmt(v), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text(fmt(v),
+                style: TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w700, color: key == sortKey ? accent : null)),
           ]),
         );
+    final extraDim = dims.contains(sortKey) && sortKey != 'HEX' && sortKey != 'L';
     Widget figs(bool left) => Row(mainAxisSize: MainAxisSize.min, children: [
-          fig('ホース内径', part.hose, left),
-          fig('HEX', part.d['HEX'], left),
-          fig('長さ L', part.d['L'], left),
+          fig('hose', 'ホース内径', part.hose, left),
+          fig('HEX', 'HEX', part.d['HEX'], left),
+          if (extraDim) fig(sortKey, sortKey, part.d[sortKey], left),
+          fig('L', '長さ L', part.d['L'], left),
         ]);
     final title = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(part.hinban, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
@@ -497,6 +535,58 @@ class PartTile extends StatelessWidget {
           }),
         ),
       ),
+    );
+  }
+}
+
+/// 並べ替え: 項目を選び、昇順・降順を切り替える(一致順のときは向きを出さない)
+class _SortBar extends StatelessWidget {
+  final List<String> keys;
+  final String sortKey;
+  final bool desc;
+  final void Function(String key, bool desc) onSort;
+
+  const _SortBar({required this.keys, required this.sortKey, required this.desc, required this.onSort});
+
+  @override
+  Widget build(BuildContext context) {
+    final mute = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('並べ替え', style: TextStyle(color: mute, fontSize: 15)),
+        DropdownMenu<String>(
+          key: const Key('sort-key'),
+          initialSelection: sortKey,
+          width: 170,
+          textStyle: const TextStyle(fontSize: 16),
+          inputDecorationTheme: const InputDecorationTheme(
+            isDense: true,
+            border: OutlineInputBorder(),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          onSelected: (k) => k == null ? null : onSort(k, desc),
+          dropdownMenuEntries: [
+            for (final k in keys) DropdownMenuEntry(value: k, label: sortName(k)),
+          ],
+        ),
+        if (sortKey != 'match')
+          SegmentedButton<bool>(
+            key: const Key('sort-dir'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('昇順 ↑', style: TextStyle(fontSize: 16))),
+              ButtonSegment(value: true, label: Text('降順 ↓', style: TextStyle(fontSize: 16))),
+            ],
+            selected: {desc},
+            onSelectionChanged: (v) => onSort(sortKey, v.first),
+            style: SegmentedButton.styleFrom(
+              selectedBackgroundColor: accent,
+              selectedForegroundColor: Colors.white,
+              minimumSize: const Size(0, 48),
+            ),
+          ),
+      ]),
     );
   }
 }

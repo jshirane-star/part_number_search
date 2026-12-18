@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>金具の品番検索</title>
-<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
+<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わり、品番・ホース内径・寸法で昇順や降順に並べ替えられる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -55,6 +55,13 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;c
 .count{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
 .count strong{font-size:clamp(40px,7vw,60px);line-height:1;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
 .count span{color:var(--mute)}
+.sort{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sort select{min-height:44px;font-size:16px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.seg{display:flex}.seg[hidden]{display:none}
+.seg button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:16px}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;border-left:0}
+.seg button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.item .fig .on b{color:var(--acc)}
 .list{display:grid;gap:8px}
 .item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;cursor:pointer;text-align:left;width:100%}
 .item:hover{border-color:var(--acc)}
@@ -104,7 +111,9 @@ dialog::backdrop{background:#000a}
 <main>
   <aside id="filters" aria-label="絞り込み条件"></aside>
   <section aria-live="polite" id="res">
-    <div class="count"><strong id="n">0</strong><span id="nsub">件</span></div>
+    <div class="count"><strong id="n">0</strong><span id="nsub">件</span>
+      <div class="sort"><label for="sk" style="color:var(--mute)">並べ替え</label><select id="sk"></select>
+        <div class="seg" id="sd" role="group" aria-label="並べる向き"><button type="button" data-dir="asc">昇順 ↑</button><button type="button" data-dir="desc">降順 ↓</button></div></div></div>
     <div class="list" id="list"></div>
   </section>
 </main>
@@ -184,7 +193,7 @@ const DIMS = ['HEX','HEX_Y','φY','A','B','C','HEX_D','φD','H','球C','L'];
 const sexOf = sh => sh&&sh.om==='おねじ'?'オス':sh&&sh.om==='めねじ'?'ナット':null;
 
 // ---------- データの保存 ----------
-const LS='pns.data.v1', LR='pns.recent.v1';
+const LS='pns.data.v1', LR='pns.recent.v1', LSORT='pns.sort.v1';
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let DB = store.get(LS) || makeSample();
 let SH = {};
@@ -195,6 +204,7 @@ function index(){
   PREFIXES = [...new Set(DB.parts.map(p=>key(p.prefix)).filter(Boolean))].sort((a,b)=>b.length-a.length);
   document.getElementById('src').textContent='データ: '+DB.source;
   document.getElementById('sample').hidden = !store.get(LS);
+  if(document.getElementById('sk').options.length) renderSort();
 }
 
 // ---------- 絞り込みの条件 ----------
@@ -252,6 +262,29 @@ function passes(p,skip){
 }
 const natural=(a,b)=>String(a).localeCompare(String(b),'ja',{numeric:true});
 
+// 並べ替え: 項目と向き。値が空欄の品番は、向きにかかわらず最後に回す
+const S=Object.assign({k:'match',dir:'asc'},store.get(LSORT)||{});
+const SORT_NAMES={match:'一致順',hinban:'品番',hose:'ホース内径',L:'長さ L'};
+const sortVal=(p,k)=>k==='hinban'?p.hinban:k==='hose'?p.hose:num(p.d[k]);
+function sortKeys(){ return ['match','hinban','hose',...DIMS.filter(d=>DB.parts.some(p=>!p.del&&num(p.d[d])!==null))]; }
+function renderSort(){
+  const keys=sortKeys(); if(!keys.includes(S.k)) S.k='match';
+  $('sk').innerHTML=keys.map(k=>`<option value="${esc(k)}"${k===S.k?' selected':''}>${esc(SORT_NAMES[k]||k)}</option>`).join('');
+  $('sd').hidden=S.k==='match';
+  for(const b of $('sd').children) b.setAttribute('aria-pressed',b.dataset.dir===S.dir);
+}
+const byMatch=(a,b)=>a.r-b.r||natural(a.prefix,b.prefix)||natural(a.sk,b.sk)||natural(a.size,b.size);
+function sortHits(hits){
+  if(S.k==='match') return hits.sort(byMatch);
+  const sign=S.dir==='desc'?-1:1;
+  return hits.sort((a,b)=>{
+    const x=sortVal(a,S.k), y=sortVal(b,S.k);
+    if(x==null||y==null) return (x==null)-(y==null)||byMatch(a,b);
+    const c=typeof x==='number'?x-y:natural(x,y);
+    return c*sign||byMatch(a,b);
+  });
+}
+
 // ---------- 画面 ----------
 const $=id=>document.getElementById(id);
 function renderFilters(base){
@@ -284,13 +317,19 @@ function renderFilters(base){
   $('filters').innerHTML=h;
   if(keep){const el=$('filters').querySelector(`input[data-d="${CSS.escape(keep[0])}"][data-i="${keep[1]}"]`); if(el){el.focus(); try{el.setSelectionRange(keep[2],keep[2])}catch(e){}}}
 }
+// 一覧に出す寸法。並べ替えに使っている寸法も足し、色を付ける
+function figs(p){
+  const f=[['hose','ホース内径',p.hose],['HEX','HEX',p.d.HEX],['L','長さ L',p.d.L]];
+  if(DIMS.includes(S.k)&&!['HEX','L'].includes(S.k)) f.splice(2,0,[S.k,S.k,p.d[S.k]]);
+  return f.map(([k,t,v])=>`<div${k===S.k?' class="on"':''}>${esc(t)}<b>${fmt(v)}</b></div>`).join('');
+}
 function itemHTML(p){
   const s=p.s, sx=sexOf(s);
   const meta=[s.type,s.om&&`${s.om} (${sx})`,s.std,s.dir&&(s.dir+(s.angle?' '+fmt(s.angle)+'°':''))].filter(Boolean).join(' ・ ');
   return `<button type="button" class="item" data-id="${p.id}">
     <span class="hn">${esc(p.hinban)}</span>
     <span class="meta">${esc(meta||'形状 '+p.shape)}</span>
-    <span class="fig"><div>ホース内径<b>${fmt(p.hose)}</b></div><div>HEX<b>${fmt(p.d.HEX)}</b></div><div>長さ L<b>${fmt(p.d.L)}</b></div></span>
+    <span class="fig">${figs(p)}</span>
   </button>`;
 }
 function render(){
@@ -298,7 +337,7 @@ function render(){
   const base=[];
   for(const p of DB.parts){ if(p.del) continue; const r=rankQ(p,pq); if(r<0) continue; p.r=r; base.push(p); }
   const hits=base.filter(p=>passes(p));
-  hits.sort((a,b)=>a.r-b.r||natural(a.prefix,b.prefix)||natural(a.sk,b.sk)||natural(a.size,b.size));
+  sortHits(hits);
   renderFilters(base);
   $('n').textContent=hits.length;
   $('jump').textContent=hits.length+'件 — 結果を見る ↓';
@@ -401,11 +440,13 @@ $('dx').addEventListener('click',()=>$('dlg').close());
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg')) $('dlg').close();});
 $('recent').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; $('q').value=b.dataset.h; Q=b.dataset.h; render();});
 $('jump').addEventListener('click',()=>$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
+$('sk').addEventListener('change',e=>{S.k=e.target.value; store.set(LSORT,S); renderSort(); render();});
+$('sd').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; S.dir=b.dataset.dir; store.set(LSORT,S); renderSort(); render();});
 $('imp').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('change',e=>{const fs=[...e.target.files]; e.target.value=''; if(fs.length) importFiles(fs).catch(err=>toast('読み込めませんでした: '+err.message));});
 $('sample').addEventListener('click',()=>{store.del(LS); DB=makeSample(); index(); clearAll(); toast('サンプルデータに戻しました');});
 
-index(); renderRecent(); render();
+index(); renderSort(); renderRecent(); render();
 }
 </script>
 </body>
