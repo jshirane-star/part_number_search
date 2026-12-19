@@ -31,6 +31,13 @@ double? toNum(Object? v) {
   return double.tryParse(t);
 }
 
+/// 寸法の欄の数: 全角、カンマの小数点(12,5)も読む。「12.」は 12 として扱う
+double? parseDim(String s) {
+  final t = nz(s).replaceAll(RegExp(r'[,、]'), '.').replaceAll(RegExp(r'\s'), '');
+  if (t.isEmpty || t == '.') return null;
+  return double.tryParse(t.endsWith('.') ? t.substring(0, t.length - 1) : t);
+}
+
 /// 12.0 → "12"、9.5 → "9.5"
 String fmt(num? v) {
   if (v == null) return '—';

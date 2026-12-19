@@ -113,7 +113,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void _dimChanged(String dim) {
-    ranges[dim] = Range(toNum(dimCtl['$dim.0']!.text), toNum(dimCtl['$dim.1']!.text));
+    ranges[dim] = Range(parseDim(dimCtl['$dim.0']!.text), parseDim(dimCtl['$dim.1']!.text));
   }
 
   int get _activeCount =>

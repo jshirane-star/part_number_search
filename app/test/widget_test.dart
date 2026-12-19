@@ -50,6 +50,11 @@ void main() {
     await t.tap(find.byKey(const Key('chip-dir-エルボ')));
     await t.pump();
     expect(count(t), '20');
+    // 小数点を入れても消えない
+    await t.enterText(find.byKey(const Key('dim-HEX-0')), '19.5');
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('19.5'), findsOneWidget);
+    expect(count(t), '9');
     await t.enterText(find.byKey(const Key('dim-HEX-0')), '20');
     await t.pump(const Duration(milliseconds: 300));
     expect(count(t), '9');

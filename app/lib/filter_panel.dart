@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'models.dart';
@@ -91,7 +92,9 @@ class FilterPanel extends StatelessWidget {
             child: TextField(
               key: Key('dim-$d-$i'),
               controller: dimControllers['$d.$i'],
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              // signed: true にすると、小数点キーを出さない一部のキーボードでも「.」が出る
+              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9０-９.,．，、]'))],
               style: const TextStyle(fontSize: 18),
               decoration: deco(i == 0 ? '以上' : '以下'),
               onChanged: (_) => onDimChanged(d),

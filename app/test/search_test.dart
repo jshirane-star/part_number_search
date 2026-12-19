@@ -74,6 +74,21 @@ void main() {
         ['GJC1090 12', 'GKC1002 12', 'GKC1005 12', 'GKC1045 12', 'GKC1090 12', 'GNC1005 12', 'KKC1005 12']);
   });
 
+  test('寸法の欄に小数点を入れられる', () {
+    expect(parseDim('12.5'), 12.5);
+    expect(parseDim('12.'), 12); // 打っている途中
+    expect(parseDim('12,5'), 12.5); // カンマの小数点
+    expect(parseDim('１２．５'), 12.5); // 全角
+    expect(parseDim('.'), isNull);
+    expect(parseDim(''), isNull);
+    final h = hits('', {}, {'L': Range(parseDim('64.5'), parseDim('71,5'))});
+    expect(h, isNotEmpty);
+    for (final n in h) {
+      final l = db.parts.firstWhere((p) => p.hinban == n).d['L']!;
+      expect(l >= 64.5 && l <= 71.5, isTrue);
+    }
+  });
+
   test('並べ替え', () {
     List<String> sorted(String key, bool desc, [Map<String, Object?> sel = const {}]) =>
         eng.search('', sel, {}, sortKey: key, desc: desc).hits.map((p) => p.hinban).toList();

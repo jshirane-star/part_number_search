@@ -187,6 +187,8 @@ function makeSample(){
 const nz = s => String(s??'').normalize('NFKC').toUpperCase();
 const key = s => nz(s).replace(/\s+/g,'');
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// 寸法の欄の数: 全角、カンマの小数点(12,5)も読む。「12.」は 12 として扱う
+const dimNum = v => num(String(v??'').normalize('NFKC').replace(/[,、]/g,'.'));
 const num = v => { if(v===null||v===undefined||v==='') return null; const x=parseFloat(String(v).normalize('NFKC').replace(/,/g,'')); return isFinite(x)?x:null; };
 const fmt = v => v===null||v===undefined||v===''?'—':String(+(+v).toFixed(2));
 const DIMS = ['HEX','HEX_Y','φY','A','B','C','HEX_D','φD','H','球C','L'];
@@ -210,6 +212,7 @@ function index(){
 // ---------- 絞り込みの条件 ----------
 const F = {hose:null,type:null,om:null,std:null,neji:null,dir:null,angle:null,prefix:null,seat:null};
 const R = {}; // 寸法の範囲 {HEX:[min,max]}
+const RT = {}; // 寸法の欄に打った文字そのまま。「12.」の小数点が消えないよう、描き直すときはこれを出す
 let Q = '';
 const FACETS = [
   {k:'hose',t:'ホース内径',u:'mm',v:p=>p.hose,sort:(a,b)=>a-b,f:v=>fmt(v)},
@@ -316,8 +319,7 @@ function renderFilters(base){
   }
   // 寸法(範囲)
   const dimRow=d=>{const vals=DB.parts.filter(p=>!p.del).map(p=>num(p.d[d])).filter(v=>v!==null); if(!vals.length) return '';
-    const r=R[d]||[null,null];
-    return `<div class="dim"><b>${esc(d)}</b><input inputmode="decimal" data-d="${esc(d)}" data-i="0" placeholder="以上" value="${r[0]??''}" aria-label="${esc(d)} 以上"><span>〜</span><input inputmode="decimal" data-d="${esc(d)}" data-i="1" placeholder="以下" value="${r[1]??''}" aria-label="${esc(d)} 以下"></div>
+    return `<div class="dim"><b>${esc(d)}</b><input inputmode="decimal" data-d="${esc(d)}" data-i="0" placeholder="以上" value="${esc(RT[d+'.0']??'')}" aria-label="${esc(d)} 以上"><span>〜</span><input inputmode="decimal" data-d="${esc(d)}" data-i="1" placeholder="以下" value="${esc(RT[d+'.1']??'')}" aria-label="${esc(d)} 以下"></div>
       <div class="hint">${fmt(Math.min(...vals))}〜${fmt(Math.max(...vals))} mm・${vals.length}品番に値あり</div>`;};
   const main=['HEX','L'], other=DIMS.filter(d=>!main.includes(d));
   const otherOpen=other.some(d=>R[d]&&(R[d][0]!==null||R[d][1]!==null));
@@ -428,7 +430,7 @@ async function importFiles(files){
   if(!shapes.length) toast('「形状コード」の列があるシートが無いため、タイプ・方向などでは絞れません');
 }
 let tt; function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(tt);tt=setTimeout(()=>m.style.display='none',4000);}
-function clearAll(){ for(const k in F) F[k]=null; for(const k in R) delete R[k]; render(); }
+function clearAll(){ for(const k in F) F[k]=null; for(const k in R) delete R[k]; for(const k in RT) delete RT[k]; render(); }
 
 // ---------- 操作 ----------
 $('q').addEventListener('input',e=>{Q=e.target.value;render();});
@@ -445,7 +447,7 @@ $('filters').addEventListener('click',e=>{
 });
 $('filters').addEventListener('input',e=>{
   const el=e.target; if(!el.dataset.d) return;
-  const r=R[el.dataset.d]||(R[el.dataset.d]=[null,null]); r[+el.dataset.i]=num(el.value);
+  const r=R[el.dataset.d]||(R[el.dataset.d]=[null,null]); r[+el.dataset.i]=dimNum(el.value); RT[el.dataset.d+'.'+el.dataset.i]=el.value;
   clearTimeout(el._t); el._t=setTimeout(render,250);
 });
 $('list').addEventListener('click',e=>{const b=e.target.closest('.item'); if(b) showDetail(b.dataset.id);});
