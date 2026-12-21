@@ -10,7 +10,6 @@ class FilterPanel extends StatelessWidget {
   final Map<String, TextEditingController> dimControllers;
   final void Function(String facet, Object? value) onSelect;
   final ValueChanged<String> onDimChanged;
-  final VoidCallback onReset;
 
   const FilterPanel({
     super.key,
@@ -19,7 +18,6 @@ class FilterPanel extends StatelessWidget {
     required this.dimControllers,
     required this.onSelect,
     required this.onDimChanged,
-    required this.onReset,
   });
 
   static const _mainDims = ['HEX', 'L'];
@@ -137,12 +135,6 @@ class FilterPanel extends StatelessWidget {
             children: [for (final d in others) dimRow(d)],
           ),
         ),
-      const SizedBox(height: 8),
-      SizedBox(
-        width: double.infinity,
-        height: 48,
-        child: OutlinedButton(onPressed: onReset, child: const Text('条件をすべて消す', style: TextStyle(fontSize: 16))),
-      ),
     ]));
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -151,5 +143,36 @@ class FilterPanel extends StatelessWidget {
         Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: groups[i]),
       ],
     ]);
+  }
+}
+
+/// 「条件をすべて消す」。条件の枠のいちばん上に置き、条件をスクロールしても動かない。
+/// 選んでいる条件の数を出し、何も選んでいないときは押せない。
+class ResetBar extends StatelessWidget {
+  final int activeCount;
+  final VoidCallback onReset;
+  const ResetBar({super.key, required this.activeCount, required this.onReset});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final on = activeCount > 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: SizedBox(
+        width: double.infinity,
+        height: 48,
+        child: OutlinedButton(
+          key: const Key('reset'),
+          onPressed: on ? onReset : null,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: cs.primary,
+            side: BorderSide(color: on ? cs.primary : Theme.of(context).dividerColor),
+          ),
+          child: Text(on ? '条件をすべて消す ($activeCount)' : '条件をすべて消す',
+              style: TextStyle(fontSize: 16, fontWeight: on ? FontWeight.w700 : FontWeight.w400)),
+        ),
+      ),
+    );
   }
 }

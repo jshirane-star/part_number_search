@@ -45,9 +45,12 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('70件を表示'), findsOneWidget);
     // ネジを選ぶと おねじ/めねじ が出る
+    await t.ensureVisible(find.byKey(const Key('chip-om-めねじ (ナット)')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('chip-om-めねじ (ナット)')));
     await t.pumpAndSettle();
     expect(find.text('49件を表示'), findsOneWidget);
+    expect(find.text('条件をすべて消す (2)'), findsOneWidget);
     await t.tap(find.text('49件を表示'));
     await t.pumpAndSettle();
     expect(count(t), '49');
@@ -80,6 +83,12 @@ void main() {
     await t.tap(find.text('降順 ↓'));
     await t.pumpAndSettle();
     expect(find.byType(PartTile).evaluate().map((e) => (e.widget as PartTile).part.hinban).first, 'GKC1045 25'); // HEX 41 が同じなら品番順
+    // 条件の枠のいちばん上の「条件をすべて消す」
+    expect(find.text('条件をすべて消す (2)'), findsOneWidget);
+    // 条件を下までスクロールしてホース内径が画面外に出ても、ボタンは枠の上に残る
+    expect(t.getTopLeft(find.byKey(const Key('chip-hose-すべて'))).dy,
+        lessThan(t.getTopLeft(find.byKey(const Key('reset'))).dy));
+    expect(t.getTopLeft(find.byKey(const Key('reset'))).dy, lessThan(300));
     await t.tap(find.text('GJC1090 12'));
     await t.pumpAndSettle();
     expect(find.text('メス(30°)'), findsOneWidget);
@@ -87,5 +96,9 @@ void main() {
     await t.pageBack();
     await t.pumpAndSettle();
     expect(find.text('最近見た品番:'), findsOneWidget);
+    await t.tap(find.byKey(const Key('reset')));
+    await t.pump();
+    expect(count(t), '81');
+    expect(find.text('条件をすべて消す'), findsOneWidget);
   });
 }

@@ -33,7 +33,9 @@ h1{font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:700;lett
 .recent button{min-height:36px;padding:0 12px;border-radius:18px;border:1px solid #444;background:transparent;color:#ddd;cursor:pointer}
 main{max-width:1240px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
 @media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
-aside{background:var(--card);border-radius:12px;padding:6px 16px 16px;border:1px solid var(--line)}
+aside{background:var(--card);border-radius:12px;padding:0 16px 16px;border:1px solid var(--line)}
+/* 「条件をすべて消す」は枠の上に固定し、条件をスクロールしても見えるようにする */
+.ahead{position:sticky;top:0;z-index:2;background:var(--card);margin:0 -16px;padding:12px 16px;border-bottom:1px solid var(--line);border-radius:12px 12px 0 0}
 @media(min-width:861px){aside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
 .grp{padding:12px 0;border-bottom:1px solid var(--line)}
 .grp:last-child{border-bottom:0}
@@ -51,7 +53,8 @@ aside{background:var(--card);border-radius:12px;padding:6px 16px 16px;border:1px
 .dim span{text-align:center;color:var(--mute)}
 .hint{font-size:13px;color:var(--mute);margin:-2px 0 6px 4.6em}
 details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute);font-size:15px}
-.reset{width:100%;min-height:48px;margin-top:8px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer}
+.reset{width:100%;min-height:48px;border-radius:8px;border:1px solid var(--acc);background:transparent;color:var(--acc);font-weight:700;cursor:pointer}
+.reset:disabled{border-color:var(--line);color:var(--mute);font-weight:400;cursor:default}
 .count{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
 .count strong{font-size:clamp(40px,7vw,60px);line-height:1;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
 .count span{color:var(--mute)}
@@ -109,7 +112,7 @@ dialog::backdrop{background:#000a}
 </header>
 
 <main>
-  <aside id="filters" aria-label="絞り込み条件"></aside>
+  <aside aria-label="絞り込み条件"><div class="ahead"><button type="button" class="reset" id="rs" disabled>条件をすべて消す</button></div><div id="filters"></div></aside>
   <section aria-live="polite" id="res">
     <div class="count"><strong id="n">0</strong><span id="nsub">件</span>
       <div class="sort"><label for="sk" style="color:var(--mute)">並べ替え</label><select id="sk"></select>
@@ -340,8 +343,7 @@ function renderFilters(base){
   const main=['HEX','L'], other=DIMS.filter(d=>!main.includes(d));
   const otherOpen=other.some(d=>R[d]&&(R[d][0]!==null||R[d][1]!==null));
   h+=`<div class="grp"><h3>寸法 <small>mm</small></h3>${main.map(dimRow).join('')}
-      <details ${otherOpen?'open':''}><summary>ほかの寸法 (HEX_Y・φY・A・B・C など)</summary>${other.map(dimRow).join('')}</details>
-      <button type="button" class="reset" id="rs">条件をすべて消す</button></div>`;
+      <details ${otherOpen?'open':''}><summary>ほかの寸法 (HEX_Y・φY・A・B・C など)</summary>${other.map(dimRow).join('')}</details></div>`;
   const af=document.activeElement, keep=af&&af.dataset&&af.dataset.d?[af.dataset.d,af.dataset.i,af.selectionStart]:null;
   $('filters').innerHTML=h;
   if(keep){const el=$('filters').querySelector(`input[data-d="${CSS.escape(keep[0])}"][data-i="${keep[1]}"]`); if(el){el.focus(); try{el.setSelectionRange(keep[2],keep[2])}catch(e){}}}
@@ -372,6 +374,7 @@ function render(){
   $('jump').textContent=hits.length+'件 — 結果を見る ↓';
   const active=FACETS.filter(f=>F[f.k].size).length+Object.values(R).filter(r=>r[0]!==null||r[1]!==null).length;
   $('nsub').textContent=`件 該当${pq?` ・ 品番「${Q.trim()}」`:''}${active?` ・ 条件 ${active}つ`:''}`;
+  $('rs').disabled=!active; $('rs').textContent='条件をすべて消す'+(active?` (${active})`:'');
   let h='';
   if(!hits.length){
     h=pq&&!base.length?`<div class="empty">品番「${esc(Q.trim())}」の金具はありません。</div>`
@@ -454,7 +457,6 @@ $('qf').addEventListener('submit',e=>{e.preventDefault();$('q').blur();});
 $('qc').addEventListener('click',()=>{$('q').value='';Q='';render();$('q').focus();});
 $('filters').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
-  if(b.id==='rs'){ clearAll(); return; }
   if(!b.dataset.f) return;
   const set=F[b.dataset.f];
   if(!b.dataset.v) set.clear(); // 「すべて」
@@ -470,6 +472,7 @@ $('list').addEventListener('click',e=>{const b=e.target.closest('.item'); if(b) 
 $('dx').addEventListener('click',()=>$('dlg').close());
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg')) $('dlg').close();});
 $('recent').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; $('q').value=b.dataset.h; Q=b.dataset.h; render();});
+$('rs').addEventListener('click',clearAll);
 $('jump').addEventListener('click',()=>$('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
 $('sk').addEventListener('change',e=>{S.k=e.target.value; store.set(LSORT,S); renderSort(); render();});
 $('sd').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b) return; S.dir=b.dataset.dir; store.set(LSORT,S); renderSort(); render();});

@@ -188,6 +188,10 @@ class _SearchPageState extends State<SearchPage> {
           _dimTimer?.cancel();
           _dimTimer = Timer(const Duration(milliseconds: 250), rebuild);
         },
+      );
+
+  Widget _resetBar(VoidCallback rebuild) => ResetBar(
+        activeCount: _activeCount,
         onReset: () {
           _clearAll();
           rebuild();
@@ -213,6 +217,8 @@ class _SearchPageState extends State<SearchPage> {
           minChildSize: 0.4,
           maxChildSize: 0.95,
           builder: (ctx, scroll) => Column(children: [
+            _resetBar(rebuild),
+            Divider(height: 1, color: Theme.of(ctx).dividerColor),
             Expanded(
               child: SingleChildScrollView(
                 controller: scroll,
@@ -297,10 +303,16 @@ class _SearchPageState extends State<SearchPage> {
                           width: 380,
                           child: Card(
                             margin: const EdgeInsets.fromLTRB(16, 16, 0, 16),
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                              child: _filterPanel(res, () => setState(() {})),
-                            ),
+                            child: Column(children: [
+                              _resetBar(() => setState(() {})),
+                              Divider(height: 1, color: Theme.of(context).dividerColor),
+                              Expanded(
+                                child: SingleChildScrollView(
+                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                                  child: _filterPanel(res, () => setState(() {})),
+                                ),
+                              ),
+                            ]),
                           ),
                         ),
                         Expanded(child: list),
