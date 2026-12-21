@@ -6,7 +6,7 @@ import 'models.dart';
 /// 絞り込み条件(ボタンと寸法の範囲)。ボタンには、選んだときの件数を出す。
 class FilterPanel extends StatelessWidget {
   final SearchResult result;
-  final Map<String, Object?> selected;
+  final Selection selected;
   final Map<String, TextEditingController> dimControllers;
   final void Function(String facet, Object? value) onSelect;
   final ValueChanged<String> onDimChanged;
@@ -62,18 +62,18 @@ class FilterPanel extends StatelessWidget {
     for (final f in facets) {
       final opts = result.options[f.id];
       if (opts == null || opts.isEmpty) continue;
-      final cur = selected[f.id];
+      final cur = selected[f.id] ?? const <Object>{};
       groups.add(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         heading(f.title, f.unit),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          chip(label: 'すべて', on: cur == null, onTap: () => onSelect(f.id, null)),
+          chip(key: Key('chip-${f.id}-すべて'), label: 'すべて', on: cur.isEmpty, onTap: () => onSelect(f.id, null)),
           for (final o in opts)
             chip(
               key: Key('chip-${f.id}-${f.labelOf(o.key)}'),
               label: f.labelOf(o.key),
               count: o.value,
-              on: cur == o.key,
-              onTap: o.value == 0 && cur != o.key ? null : () => onSelect(f.id, o.key),
+              on: cur.contains(o.key),
+              onTap: o.value == 0 && !cur.contains(o.key) ? null : () => onSelect(f.id, o.key),
             ),
         ]),
       ]));

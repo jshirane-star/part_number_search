@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>金具の品番検索</title>
-<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・ネジの大きさ・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、候補の件数がその場で変わり、品番・ホース内径・寸法で昇順や降順に並べ替えられる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
+<meta name="claude:search" content="油圧ホース用の金具を、ホース内径・タイプ・ネジ規格・ネジの大きさ・シート面・方向・接頭辞などのボタンと、HEXや長さLの寸法範囲で絞り込んで品番を探す検索アプリ。品番の一部を入れて探すこともでき、同じ項目で複数の値を選べ、候補の件数がその場で変わり、品番・ホース内径・寸法で昇順や降順に並べ替えられる。品番表のExcelファイルを読み込んで使える。部品カタログ検索、絞り込み検索ツール。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -204,26 +204,31 @@ function index(){
   SH = Object.fromEntries(DB.shapes.map(s=>[s.code,s]));
   for(const p of DB.parts){ p.k=key(p.hinban); p.sk=key(p.shape); p.s=SH[p.shape]||{}; }
   PREFIXES = [...new Set(DB.parts.map(p=>key(p.prefix)).filter(Boolean))].sort((a,b)=>b.length-a.length);
+  NEJI_STD=new Map(); for(const p of DB.parts){ if(p.neji&&p.s.std){ if(!NEJI_STD.has(p.neji)) NEJI_STD.set(p.neji,new Set()); NEJI_STD.get(p.neji).add(p.s.std); } }
   document.getElementById('src').textContent='データ: '+DB.source;
   document.getElementById('sample').hidden = !store.get(LS);
   if(document.getElementById('sk').options.length) renderSort();
 }
 
 // ---------- 絞り込みの条件 ----------
-const F = {hose:null,type:null,om:null,std:null,neji:null,dir:null,angle:null,prefix:null,seat:null};
+// 選んだ値(複数可)。空なら「すべて」。同じ項目の中は「または」、項目どうしは「かつ」
+const F = {hose:new Set(),type:new Set(),om:new Set(),std:new Set(),neji:new Set(),dir:new Set(),angle:new Set(),prefix:new Set(),seat:new Set()};
+const has=(k,v)=>F[k].has(v);
 const R = {}; // 寸法の範囲 {HEX:[min,max]}
 const RT = {}; // 寸法の欄に打った文字そのまま。「12.」の小数点が消えないよう、描き直すときはこれを出す
 let Q = '';
 const FACETS = [
   {k:'hose',t:'ホース内径',u:'mm',v:p=>p.hose,sort:(a,b)=>a-b,f:v=>fmt(v)},
   {k:'type',t:'タイプ',v:p=>p.s.type,order:['ネジ','フランジ','アイジョイント','パイプ']},
-  {k:'om',t:'おねじ / めねじ',v:p=>p.s.om,order:['おねじ','めねじ'],show:()=>F.type==='ネジ',f:v=>v+(v==='おねじ'?' (オス)':' (ナット)')},
+  {k:'om',t:'おねじ / めねじ',v:p=>p.s.om,order:['おねじ','めねじ'],show:()=>has('type','ネジ'),applies:p=>p.s.type==='ネジ',f:v=>v+(v==='おねじ'?' (オス)':' (ナット)')},
   {k:'seat',t:'シート面',v:p=>p.s.seat||'その他',sort:(a,b)=>(a==='その他')-(b==='その他')||natural(a,b)}, // シート面が空欄の形状は「その他」
-  {k:'std',t:'ネジ規格',v:p=>p.s.std,order:['ユニファイ','管用平行(G)','メートル(M)','管用テーパー(R)'],show:()=>F.type==='ネジ'},
-  // ネジの大きさ(G1/2 など)。ネジ規格を選んだときだけ出し、小さい順に並べる
-  {k:'neji',t:'ネジ',v:p=>p.neji||null,show:()=>F.type==='ネジ'&&F.std!==null,scope:p=>p.s.std===F.std,sort:(a,b)=>threadSize(a)-threadSize(b)||natural(a,b)},
+  {k:'std',t:'ネジ規格',v:p=>p.s.std,order:['ユニファイ','管用平行(G)','メートル(M)','管用テーパー(R)'],show:()=>has('type','ネジ'),applies:p=>p.s.type==='ネジ'},
+  // ネジの大きさ(G1/2 など)。ネジ規格を選んだときだけ出し、小さい順に並べる。
+  // 規格ごとに効かせる: G1/2 だけ選んだら、G は G1/2 だけ、ほかに選んだ規格は全部出す
+  {k:'neji',t:'ネジ',v:p=>p.neji||null,show:()=>has('type','ネジ')&&F.std.size>0,scope:p=>has('std',p.s.std),
+   applies:p=>p.s.type==='ネジ'&&[...F.neji].some(v=>(NEJI_STD.get(v)||new Set()).has(p.s.std)),sort:(a,b)=>threadSize(a)-threadSize(b)||natural(a,b)},
   {k:'dir',t:'方向',v:p=>p.s.dir,order:['ストレート','エルボ']},
-  {k:'angle',t:'角度',v:p=>num(p.s.angle),sort:(a,b)=>a-b,show:()=>F.dir==='エルボ',f:v=>fmt(v)+'°'},
+  {k:'angle',t:'角度',v:p=>num(p.s.angle),sort:(a,b)=>a-b,show:()=>has('dir','エルボ'),applies:p=>p.s.dir==='エルボ',f:v=>fmt(v)+'°'},
   {k:'prefix',t:'接頭辞',v:p=>p.prefix},
 ];
 
@@ -261,9 +266,20 @@ function rankQ(p,pq){
   return 0;
 }
 // タイプ・ネジ規格の件数は、ネジの大きさの選択を無視して数える(規格を変えると大きさは外れるため)
-const RESETS={type:['neji'],std:['neji']};
+// ネジの大きさ → それを持つネジ規格
+let NEJI_STD=new Map();
+// 見えなくなった項目の選択と、選んでいない規格のネジの大きさを外す
+function prune(){
+  for(const f of FACETS) if(f.show&&!f.show()) F[f.k].clear();
+  for(const v of [...F.neji]) if(![...(NEJI_STD.get(v)||[])].some(s=>F.std.has(s))) F.neji.delete(v);
+}
 function passes(p,skip){
-  for(const f of FACETS){ if((Array.isArray(skip)?skip.includes(f.k):f.k===skip)||F[f.k]===null) continue; if(f.show&&!f.show()) continue; if(f.v(p)!==F[f.k]) return false; }
+  for(const f of FACETS){
+    if(f.k===skip||!F[f.k].size) continue;
+    if(f.show&&!f.show()) continue;
+    if(f.applies&&!f.applies(p)) continue; // ネジ以外の品番に「めねじ」を効かせない など
+    if(!F[f.k].has(f.v(p))) return false;
+  }
   for(const d in R){ const [a,b]=R[d]; if(a===null&&b===null) continue; const v=num(p.d[d]); if(v===null) return false; if(a!==null&&v<a) return false; if(b!==null&&v>b) return false; }
   return true;
 }
@@ -304,16 +320,16 @@ const $=id=>document.getElementById(id);
 function renderFilters(base){
   let h='';
   for(const f of FACETS){
-    if(f.show&&!f.show()){ F[f.k]=null; continue; }
+    if(f.show&&!f.show()) continue;
     const cnt=new Map();
-    for(const p of base) if(passes(p,[f.k,...(RESETS[f.k]||[])])){ const v=f.v(p); if(v!==null&&v!==undefined&&v!=='') cnt.set(v,(cnt.get(v)||0)+1); }
+    for(const p of base) if(passes(p,f.k)&&(!f.scope||f.scope(p))){ const v=f.v(p); if(v!==null&&v!==undefined&&v!=='') cnt.set(v,(cnt.get(v)||0)+1); }
     const all=[...new Set(DB.parts.filter(p=>!p.del&&(!f.scope||f.scope(p))).map(f.v).filter(v=>v!==null&&v!==undefined&&v!==''))];
     all.sort(f.order?(a,b)=>(f.order.indexOf(a)+1||99)-(f.order.indexOf(b)+1||99)||natural(a,b):f.sort||natural);
     if(!all.length) continue;
     const tot=[...cnt.values()].reduce((a,b)=>a+b,0);
     h+=`<div class="grp"><h3>${esc(f.t)}${f.u?` <small>${esc(f.u)}</small>`:''}</h3><div class="chips">`+
-      `<button type="button" data-f="${f.k}" data-v="" aria-pressed="${F[f.k]===null}">すべて</button>`+
-      all.map(v=>{const c=cnt.get(v)||0, on=F[f.k]===v;
+      `<button type="button" data-f="${f.k}" data-v="" aria-pressed="${!F[f.k].size}">すべて</button>`+
+      all.map(v=>{const c=cnt.get(v)||0, on=F[f.k].has(v);
         return `<button type="button" data-f="${f.k}" data-v="${esc(JSON.stringify(v))}" aria-pressed="${on}" ${!c&&!on?'disabled':''}>${esc(f.f?f.f(v):v)}<i>${c}</i></button>`}).join('')+
       `</div></div>`;
   }
@@ -354,7 +370,7 @@ function render(){
   renderFilters(base);
   $('n').textContent=hits.length;
   $('jump').textContent=hits.length+'件 — 結果を見る ↓';
-  const active=FACETS.filter(f=>F[f.k]!==null).length+Object.values(R).filter(r=>r[0]!==null||r[1]!==null).length;
+  const active=FACETS.filter(f=>F[f.k].size).length+Object.values(R).filter(r=>r[0]!==null||r[1]!==null).length;
   $('nsub').textContent=`件 該当${pq?` ・ 品番「${Q.trim()}」`:''}${active?` ・ 条件 ${active}つ`:''}`;
   let h='';
   if(!hits.length){
@@ -430,7 +446,7 @@ async function importFiles(files){
   if(!shapes.length) toast('「形状コード」の列があるシートが無いため、タイプ・方向などでは絞れません');
 }
 let tt; function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';clearTimeout(tt);tt=setTimeout(()=>m.style.display='none',4000);}
-function clearAll(){ for(const k in F) F[k]=null; for(const k in R) delete R[k]; for(const k in RT) delete RT[k]; render(); }
+function clearAll(){ for(const k in F) F[k].clear(); for(const k in R) delete R[k]; for(const k in RT) delete RT[k]; render(); }
 
 // ---------- 操作 ----------
 $('q').addEventListener('input',e=>{Q=e.target.value;render();});
@@ -440,10 +456,10 @@ $('filters').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return;
   if(b.id==='rs'){ clearAll(); return; }
   if(!b.dataset.f) return;
-  const v=b.dataset.v?JSON.parse(b.dataset.v):null;
-  F[b.dataset.f]=F[b.dataset.f]===v?null:v;
-  if(b.dataset.f==='type'||b.dataset.f==='std') F.neji=null; // 規格が変わったらネジの大きさは選び直す
-  render();
+  const set=F[b.dataset.f];
+  if(!b.dataset.v) set.clear(); // 「すべて」
+  else { const v=JSON.parse(b.dataset.v); set.has(v)?set.delete(v):set.add(v); }
+  prune(); render();
 });
 $('filters').addEventListener('input',e=>{
   const el=e.target; if(!el.dataset.d) return;

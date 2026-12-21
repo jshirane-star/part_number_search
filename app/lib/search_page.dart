@@ -30,7 +30,7 @@ class _SearchPageState extends State<SearchPage> {
   late Db db = widget.initialDb;
   late SearchEngine engine = SearchEngine(db);
   final queryCtl = TextEditingController();
-  final sel = <String, Object?>{};
+  final Selection sel = {};
   final ranges = <String, Range>{};
   final dimCtl = <String, TextEditingController>{};
   List<String> recent = [];
@@ -103,13 +103,15 @@ class _SearchPageState extends State<SearchPage> {
     widget.storage?.saveSort(key, d);
   }
 
+  /// 値を押すと選ぶ/外す(複数可)。null は「すべて」
   void _select(String facet, Object? value) {
-    sel[facet] = sel[facet] == value ? null : value;
-    // 規格が変わったらネジの大きさは選び直す
-    if (facet == 'type' || facet == 'std') sel.remove('neji');
-    for (final f in facets) {
-      if (!f.isVisible(sel)) sel.remove(f.id);
+    final set = sel.putIfAbsent(facet, () => <Object>{});
+    if (value == null) {
+      set.clear();
+    } else if (!set.remove(value)) {
+      set.add(value);
     }
+    engine.prune(sel);
   }
 
   void _dimChanged(String dim) {
@@ -117,7 +119,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   int get _activeCount =>
-      sel.values.where((v) => v != null).length + ranges.values.where((r) => r.isSet).length;
+      sel.values.where((v) => v.isNotEmpty).length + ranges.values.where((r) => r.isSet).length;
 
   Future<void> _openDetail(Part p) async {
     final r = [p.hinban, ...recent.where((h) => h != p.hinban)].take(5).toList();

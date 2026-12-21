@@ -7,7 +7,7 @@ import 'package:kanagu_search/sample_data.dart';
 void main() {
   final db = makeSample();
   final eng = SearchEngine(db);
-  List<String> hits(String q, [Map<String, Object?> sel = const {}, Map<String, Range> r = const {}]) =>
+  List<String> hits(String q, [Selection sel = const {}, Map<String, Range> r = const {}]) =>
       eng.search(q, sel, r).hits.map((p) => p.hinban).toList();
 
   test('検索キーのそろえ方', () {
@@ -33,19 +33,19 @@ void main() {
   });
 
   test('ボタンと寸法で絞る', () {
-    expect(hits('', {'type': 'ネジ'}).length, 70);
-    expect(hits('', {'type': 'ネジ', 'om': 'めねじ'}).length, 49);
-    expect(hits('', {'type': 'ネジ', 'om': 'めねじ', 'dir': 'エルボ'}).length, 14);
-    expect(hits('', {'type': 'ネジ', 'om': 'めねじ', 'dir': 'エルボ'}, {'HEX': const Range(20)}).length, 9);
+    expect(hits('', {'type': {'ネジ'}}).length, 70);
+    expect(hits('', {'type': {'ネジ'}, 'om': {'めねじ'}}).length, 49);
+    expect(hits('', {'type': {'ネジ'}, 'om': {'めねじ'}, 'dir': {'エルボ'}}).length, 14);
+    expect(hits('', {'type': {'ネジ'}, 'om': {'めねじ'}, 'dir': {'エルボ'}}, {'HEX': const Range(20)}).length, 9);
     // ネジ以外を選ぶと おねじ/めねじ の条件は使わない
-    expect(hits('', {'type': 'フランジ', 'om': 'めねじ'}).length, 6);
+    expect(hits('', {'type': {'フランジ'}, 'om': {'めねじ'}}).length, 6);
   });
 
   test('シート面で絞る', () {
-    expect(hits('', {'seat': 'メス(30°)'}).length, 29);
-    expect(hits('', {'seat': 'Oリングシール'}), containsAll(['GKC0490M 6', 'GKCFL61 19']));
+    expect(hits('', {'seat': {'メス(30°)'}}).length, 29);
+    expect(hits('', {'seat': {'Oリングシール'}}), containsAll(['GKC0490M 6', 'GKCFL61 19']));
     // シート面が空欄の形状(R101・EJ01・P90)は「その他」
-    expect(hits('', {'seat': 'その他'}).length, 8);
+    expect(hits('', {'seat': {'その他'}}).length, 8);
     final seats = eng.search('', {}, {}).options['seat']!.map((e) => e.key).toList();
     expect(seats.last, 'その他');
   });
@@ -59,18 +59,18 @@ void main() {
     expect(threadSize('1-1/16-12UN'), 1.0625);
     expect(threadSize('M14×1.5'), 14);
     // ネジ規格を選ぶまでは出さない
-    expect(eng.search('', {'type': 'ネジ'}, {}).options.containsKey('neji'), isFalse);
-    final r = eng.search('', {'type': 'ネジ', 'std': '管用平行(G)'}, {});
+    expect(eng.search('', {'type': {'ネジ'}}, {}).options.containsKey('neji'), isFalse);
+    final r = eng.search('', {'type': {'ネジ'}, 'std': {'管用平行(G)'}}, {});
     final sizes = r.options['neji']!.map((e) => e.key).toList();
     expect(sizes.first, 'G1/4');
     expect(sizes.every((v) => '$v'.startsWith('G')), isTrue); // 選んだ規格の大きさだけ
     // 大きさを選んでも、ほかの規格のボタンは押せる(件数が0にならない)
-    final r2 = eng.search('', {'type': 'ネジ', 'std': '管用平行(G)', 'neji': 'G1/2'}, {});
+    final r2 = eng.search('', {'type': {'ネジ'}, 'std': {'管用平行(G)'}, 'neji': {'G1/2'}}, {});
     final stds = {for (final e in r2.options['std']!) e.key: e.value};
     expect(stds['ユニファイ'], greaterThan(0));
     expect(sizes.indexOf('G3/8') < sizes.indexOf('G1/2'), isTrue);
     expect(sizes.indexOf('G1/2') < sizes.indexOf('G1'), isTrue);
-    expect(hits('', {'type': 'ネジ', 'std': '管用平行(G)', 'neji': 'G1/2'}),
+    expect(hits('', {'type': {'ネジ'}, 'std': {'管用平行(G)'}, 'neji': {'G1/2'}}),
         ['GJC1090 12', 'GKC1002 12', 'GKC1005 12', 'GKC1045 12', 'GKC1090 12', 'GNC1005 12', 'KKC1005 12']);
   });
 
@@ -89,8 +89,39 @@ void main() {
     }
   });
 
+  test('複数選択: 同じ項目は「または」、項目どうしは「かつ」', () {
+    expect(hits('', {'hose': {6.0}}).length, 12);
+    expect(hits('', {'hose': {6.0, 9.0}}).length, 30);
+    expect(hits('', {'hose': {6.0, 9.0}, 'type': {'ネジ'}}).length,
+        hits('', {'hose': {6.0}, 'type': {'ネジ'}}).length + hits('', {'hose': {9.0}, 'type': {'ネジ'}}).length);
+    // 「めねじ」はネジの品番にだけ効く。フランジ6品番は残る
+    expect(hits('', {'type': {'ネジ', 'フランジ'}, 'om': {'めねじ'}}).length, 49 + 6);
+    // 角度はエルボの品番にだけ効く
+    expect(hits('', {'dir': {'エルボ', 'ストレート'}, 'angle': {45.0}}).length, 61 + 6);
+    // ネジの大きさは規格ごと: G は G1/2 だけ、ユニファイは全部
+    final h = hits('', {'type': {'ネジ'}, 'std': {'管用平行(G)', 'ユニファイ'}, 'neji': {'G1/2'}});
+    final gs = h.map((n) => db.parts.firstWhere((p) => p.hinban == n)).where((p) => p.s.std == '管用平行(G)');
+    expect(gs.every((p) => p.neji == 'G1/2'), isTrue);
+    expect(h.length, 7 + hits('', {'type': {'ネジ'}, 'std': {'ユニファイ'}}).length);
+  });
+
+  test('見えなくなった選択は外れる', () {
+    final Selection sel = {
+      'type': {'ネジ'},
+      'std': {'管用平行(G)', 'ユニファイ'},
+      'neji': {'G1/2', '3/4-16UNF'},
+      'om': {'めねじ'},
+    };
+    sel['std']!.remove('管用平行(G)');
+    eng.prune(sel);
+    expect(sel['neji'], {'3/4-16UNF'});
+    sel['type']!.clear();
+    eng.prune(sel);
+    expect(sel.containsKey('om') || sel.containsKey('std') || sel.containsKey('neji'), isFalse);
+  });
+
   test('並べ替え', () {
-    List<String> sorted(String key, bool desc, [Map<String, Object?> sel = const {}]) =>
+    List<String> sorted(String key, bool desc, [Selection sel = const {}]) =>
         eng.search('', sel, {}, sortKey: key, desc: desc).hits.map((p) => p.hinban).toList();
     expect(sorted('L', false).first, 'GKC1004 6J'); // L 52 がいちばん短い
     expect(sorted('L', true).first, 'KKCFL6190 32'); // L 149 がいちばん長い
@@ -106,7 +137,7 @@ void main() {
   });
 
   test('ボタンごとの件数', () {
-    final r = eng.search('', {'type': 'ネジ'}, {});
+    final r = eng.search('', {'type': {'ネジ'}}, {});
     final types = {for (final e in r.options['type']!) e.key: e.value};
     expect(types['ネジ'], 70);
     expect(types['フランジ'], 6);
@@ -144,7 +175,7 @@ void main() {
     expect(d.parts[1].d['φY'], 21);
     expect(d.parts[1].s.angle, 90);
     final e = SearchEngine(d);
-    expect(e.search('', {'dir': 'エルボ'}, {}).hits.single.hinban, 'GKC0490M 6');
+    expect(e.search('', {'dir': {'エルボ'}}, {}).hits.single.hinban, 'GKC0490M 6');
     expect(e.search('490', {}, {}).hits.single.hinban, 'GKC0490M 6');
   });
 

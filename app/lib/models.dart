@@ -300,6 +300,11 @@ Object? sortValue(Part p, String key) => switch (key) {
       _ => p.d[key],
     };
 
+/// ボタンで選んだ値(複数可)。空なら「すべて」。同じ項目の中は「または」、項目どうしは「かつ」
+typedef Selection = Map<String, Set<Object>>;
+
+bool _has(Selection sel, String k, Object v) => sel[k]?.contains(v) ?? false;
+
 /// ボタンで選ぶ絞り込み条件
 class Facet {
   final String id, title;
@@ -308,7 +313,11 @@ class Facet {
   final List<String>? order;
 
   /// この条件を出すかどうか(ネジのときだけ、エルボのときだけ など)
-  final bool Function(Map<String, Object?> sel)? visible;
+  final bool Function(Selection sel)? visible;
+
+  /// この条件を効かせる品番(「めねじ」はネジの品番だけ、角度はエルボだけ など)。
+  /// [nejiStd] はネジの大きさ → それを持つネジ規格
+  final bool Function(Part p, Selection sel, Map<Object, Set<String>> nejiStd)? applies;
   final String Function(Object v)? label;
 
   /// 並びの最後に回す値(「その他」など)
@@ -318,7 +327,7 @@ class Facet {
   final double Function(Object v)? sizeOf;
 
   /// 選択肢に出す品番の範囲(ネジの大きさは、選んだネジ規格の品番だけ)
-  final bool Function(Part p, Map<String, Object?> sel)? scope;
+  final bool Function(Part p, Selection sel)? scope;
 
   const Facet({
     required this.id,
@@ -331,9 +340,10 @@ class Facet {
     this.last = const [],
     this.sizeOf,
     this.scope,
+    this.applies,
   });
 
-  bool isVisible(Map<String, Object?> sel) => visible?.call(sel) ?? true;
+  bool isVisible(Selection sel) => visible?.call(sel) ?? true;
 
   String labelOf(Object v) =>
       label?.call(v) ?? (v is double ? fmt(v) : v.toString());
@@ -374,7 +384,8 @@ final facets = <Facet>[
     title: 'おねじ / めねじ',
     value: (p) => p.s.om,
     order: const ['おねじ', 'めねじ'],
-    visible: (sel) => sel['type'] == 'ネジ',
+    visible: (sel) => _has(sel, 'type', 'ネジ'),
+    applies: (p, sel, _) => p.s.type == 'ネジ',
     label: (v) => v == 'おねじ' ? 'おねじ (オス)' : (v == 'めねじ' ? 'めねじ (ナット)' : '$v'),
   ),
   Facet(
@@ -382,16 +393,20 @@ final facets = <Facet>[
     title: 'ネジ規格',
     value: (p) => p.s.std,
     order: const ['ユニファイ', '管用平行(G)', 'メートル(M)', '管用テーパー(R)'],
-    visible: (sel) => sel['type'] == 'ネジ',
+    visible: (sel) => _has(sel, 'type', 'ネジ'),
+    applies: (p, sel, _) => p.s.type == 'ネジ',
   ),
-  // ネジの大きさ(G1/2 など)。ネジ規格を選んだときだけ出し、小さい順に並べる
+  // ネジの大きさ(G1/2 など)。ネジ規格を選んだときだけ出し、小さい順に並べる。
+  // 規格ごとに効かせる: G1/2 だけ選んだら、G は G1/2 だけ、ほかに選んだ規格は全部出す
   Facet(
     id: 'neji',
     title: 'ネジ',
     value: (p) => (p.neji == null || p.neji!.isEmpty) ? null : p.neji,
-    visible: (sel) => sel['type'] == 'ネジ' && sel['std'] != null,
+    visible: (sel) => _has(sel, 'type', 'ネジ') && (sel['std']?.isNotEmpty ?? false),
     sizeOf: (v) => threadSize(v.toString()),
-    scope: (p, sel) => p.s.std == sel['std'],
+    scope: (p, sel) => p.s.std != null && _has(sel, 'std', p.s.std!),
+    applies: (p, sel, nejiStd) =>
+        p.s.type == 'ネジ' && sel['neji']!.any((v) => nejiStd[v]?.contains(p.s.std) ?? false),
   ),
   // シート面が空欄の形状は「その他」にまとめる
   Facet(
@@ -410,7 +425,8 @@ final facets = <Facet>[
     id: 'angle',
     title: '角度',
     value: (p) => p.s.angle,
-    visible: (sel) => sel['dir'] == 'エルボ',
+    visible: (sel) => _has(sel, 'dir', 'エルボ'),
+    applies: (p, sel, _) => p.s.dir == 'エルボ',
     label: (v) => '${fmt(v as num)}°',
   ),
   Facet(id: 'prefix', title: '接頭辞', value: (p) => p.prefix.isEmpty ? null : p.prefix),
@@ -446,18 +462,18 @@ class SearchResult {
   });
 }
 
-/// タイプ・ネジ規格の件数は、ネジの大きさの選択を無視して数える(規格を変えると大きさは外れるため)
-const _resets = {
-  'type': {'neji'},
-  'std': {'neji'},
-};
-
 class SearchEngine {
   final Db db;
   late final Map<String, List<Object>> _allValues;
   late final Map<String, (double, double, int)> _dimStats;
+  final Map<Object, Set<String>> _nejiStd = {};
 
   SearchEngine(this.db) {
+    for (final p in db.live) {
+      if (p.neji != null && p.neji!.isNotEmpty && p.s.std != null) {
+        (_nejiStd[p.neji!] ??= {}).add(p.s.std!);
+      }
+    }
     _allValues = {};
     for (final f in facets) {
       final set = <Object>{};
@@ -476,17 +492,27 @@ class SearchEngine {
     }
   }
 
-  static bool _passes(
+  /// 見えなくなった項目の選択と、選んでいない規格のネジの大きさを外す
+  void prune(Selection sel) {
+    for (final f in facets) {
+      if (!f.isVisible(sel)) sel.remove(f.id);
+    }
+    sel['neji']?.removeWhere((v) => !(_nejiStd[v]?.any((s) => _has(sel, 'std', s)) ?? false));
+    sel.removeWhere((_, v) => v.isEmpty);
+  }
+
+  bool _passes(
     Part p,
-    Map<String, Object?> sel,
+    Selection sel,
     Map<String, Range> ranges, {
-    Set<String> skip = const {},
+    String? skip,
   }) {
     for (final f in facets) {
-      if (skip.contains(f.id)) continue;
+      if (f.id == skip) continue;
       final want = sel[f.id];
-      if (want == null || !f.isVisible(sel)) continue;
-      if (f.value(p) != want) return false;
+      if (want == null || want.isEmpty || !f.isVisible(sel)) continue;
+      if (f.applies != null && !f.applies!(p, sel, _nejiStd)) continue;
+      if (!want.contains(f.value(p))) return false;
     }
     for (final e in ranges.entries) {
       final r = e.value;
@@ -505,7 +531,7 @@ class SearchEngine {
   /// [sortKey] で並べる。値が空欄の品番は、向きにかかわらず最後。同じ値どうしは一致順。
   SearchResult search(
     String q,
-    Map<String, Object?> sel,
+    Selection sel,
     Map<String, Range> ranges, {
     String sortKey = 'match',
     bool desc = false,
@@ -547,7 +573,8 @@ class SearchEngine {
       if (!f.isVisible(sel)) continue;
       final cnt = <Object, int>{};
       for (final (p, _) in base) {
-        if (!_passes(p, sel, ranges, skip: {f.id, ...?_resets[f.id]})) continue;
+        if (!_passes(p, sel, ranges, skip: f.id)) continue;
+        if (f.scope != null && !f.scope!(p, sel)) continue;
         final v = f.value(p);
         if (v == null || v == '') continue;
         cnt[v] = (cnt[v] ?? 0) + 1;

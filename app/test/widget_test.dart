@@ -14,6 +14,20 @@ void main() {
     await t.pumpWidget(KanaguApp(initialDb: makeSample()));
     expect(count(t), '81');
 
+    // ホース内径を2つ選ぶ(シートで)
+    await t.tap(find.text('条件で絞る'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chip-hose-6')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chip-hose-9')));
+    await t.pumpAndSettle();
+    expect(find.text('30件を表示'), findsOneWidget);
+    await t.tap(find.byKey(const Key('chip-hose-すべて')));
+    await t.pumpAndSettle();
+    expect(find.text('81件を表示'), findsOneWidget);
+    await t.tap(find.text('81件を表示'));
+    await t.pumpAndSettle();
+
     await t.enterText(find.byKey(const Key('query')), 'GKC 1005 9');
     await t.pump();
     expect(count(t), '2');
